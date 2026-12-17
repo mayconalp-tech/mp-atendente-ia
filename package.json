@@ -1,0 +1,17 @@
+{
+  "name": "mp-atendente-ia",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor da atendente virtual Malu para WhatsApp da MP Esquina do Acai",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
