@@ -31,7 +31,9 @@ app.get("/webhook", (req, res) => {
 
 function validMetaSignature(req) {
   const secret = process.env.META_APP_SECRET;
-  if (!secret) return true; // Configure META_APP_SECRET para validar a assinatura em produção.
+  // Sem o segredo do aplicativo, nenhuma chamada de webhook é aceita.
+  if (!secret) return false;
+
   const signature = req.get("x-hub-signature-256") || "";
   const expected = "sha256=" + crypto
     .createHmac("sha256", secret)
