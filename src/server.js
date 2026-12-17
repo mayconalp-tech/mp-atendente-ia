@@ -10,7 +10,7 @@ const PORT = Number(process.env.PORT || 3000);
 const VERIFY_TOKEN = process.env.WEBHOOK_VERIFY_TOKEN;
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
-const API_VERSION = process.env.WHATSAPP_API_VERSION || "v23.0";
+const API_VERSION = process.env.WHATSAPP_API_VERSION || "v27.0";
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
