@@ -11,8 +11,6 @@ const VERIFY_TOKEN = process.env.WEBHOOK_VERIFY_TOKEN;
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
 const API_VERSION = process.env.WHATSAPP_API_VERSION || "v27.0";
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
-const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
 app.get("/", (_req, res) => {
   res.status(200).send("Malú da MP está online.");
@@ -31,7 +29,6 @@ app.get("/webhook", (req, res) => {
 
 function validMetaSignature(req) {
   const secret = process.env.META_APP_SECRET;
-  // Sem o segredo do aplicativo, nenhuma chamada de webhook é aceita.
   if (!secret) return false;
 
   const signature = req.get("x-hub-signature-256") || "";
@@ -56,8 +53,13 @@ app.post("/webhook", async (req, res) => {
       for (const change of entry.changes || []) {
         const value = change.value || {};
         for (const message of value.messages || []) {
-          if (message.type !== "text" || !message.from || !message.text?.body) continue;
-          const answer = await generateMaluReply(message.text.body);
+          if (!message.from) continue;
+          let answer;
+          if (message.type === "text" && message.text?.body) {
+            answer = generateMaluReply(message.text.body);
+          } else {
+            answer = "No momento consigo entender mensagens de texto. Escreva sua dúvida que vou tentar ajudar! 😊";
+          }
           await sendWhatsAppText(message.from, answer);
         }
       }
@@ -65,52 +67,50 @@ app.post("/webhook", async (req, res) => {
   } catch (error) {
     console.error("Erro ao processar webhook:", error.message);
   }
-});
+}
 
-async function generateMaluReply(customerMessage) {
-  if (!OPENAI_API_KEY) {
-    return "Oi! Sou a Malú, atendente virtual da MP Esquina do Açaí. Nosso atendimento automático está sendo configurado. Em breve poderei ajudar você!";
+function generateMaluReply(customerMessage) {
+  const text = customerMessage
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+  const has = (...terms) => terms.some(term => text.includes(term));
+
+  if (has("humano", "atendente", "pessoa", "falar com alguem", "equipe")) {
+    return "Claro! 😊 Vou encaminhar sua mensagem para a equipe da MP Esquina do Açaí. Assim que possível, alguém continua seu atendimento.";
   }
 
-  const systemPrompt = `Você é Malú, atendente virtual da MP Esquina do Açaí.
-Responda em português brasileiro, com simpatia, clareza e mensagens curtas.
-Ajude com dúvidas sobre o cardápio e pedidos, mas nunca invente preços, sabores disponíveis,
-prazo de entrega, taxa, disponibilidade ou confirmação de pagamento.
-Se faltar informação, diga que vai encaminhar para a equipe.
-Cardápio conhecido:
-- 400 ml: R$ 12
-- H1: R$ 15
-- H2 M: R$ 21
-- H2 G: R$ 27
-Adicionais conhecidos: acompanhamento extra R$ 2; calda extra R$ 2; paçoca extra R$ 1.
-Não diga que um pedido foi realizado ou pago sem confirmação do sistema.`;
-
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${OPENAI_API_KEY}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model: OPENAI_MODEL,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: customerMessage }
-      ],
-      temperature: 0.4,
-      max_tokens: 250
-    })
-  });
-
-  if (!response.ok) {
-    const details = await response.text();
-    console.error("OpenAI respondeu com erro:", response.status, details);
-    return "Tive uma instabilidade para responder agora. Pode repetir sua mensagem daqui a pouquinho?";
+  if (has("cardapio", "preco", "precos", "valor", "valores", "tamanho", "tamanhos")) {
+    return "Nosso cardápio tem estas opções:\n🥤 400 ml: R$ 12\n🥤 H1: R$ 15\n🥤 H2 M: R$ 21\n🥤 H2 G: R$ 27\n\nSe quiser, me diga qual tamanho você deseja! 😊";
   }
 
-  const data = await response.json();
-  return data.choices?.[0]?.message?.content?.trim()
-    || "Não consegui entender direitinho. Pode me explicar de outra forma?";
+  if (has("adicional", "acompanhamento", "calda", "pacoca", "paçoca", "extra")) {
+    return "Temos estes adicionais:\n• Acompanhamento extra: R$ 2\n• Calda extra: R$ 2\n• Paçoca extra: R$ 1\n\nQuer saber mais alguma coisa? 😊";
+  }
+
+  if (has("horario", "horarios", "abre", "aberto", "funciona", "fecha")) {
+    return "Nosso horário de atendimento informado é das 19h às 23h45. 😊";
+  }
+
+  if (has("pix", "dinheiro", "cartao", "cartão", "pagamento", "pagar")) {
+    return "Sobre o pagamento, temos opções de Pix e dinheiro. Para confirmar a melhor forma para seu pedido, nossa equipe pode ajudar. 😊";
+  }
+
+  if (has("entrega", "entregar", "frete", "taxa", "retirada", "buscar")) {
+    return "Para confirmar entrega, taxa e disponibilidade na sua região, preciso consultar nossa equipe. 😊";
+  }
+
+  if (has("pedido", "pedir", "quero", "comprar", "fazer pedido")) {
+    return "Vamos montar seu pedido! 😊 Me diga qual tamanho você quer: 400 ml, H1, H2 M ou H2 G.";
+  }
+
+  if (has("oi", "ola", "bom dia", "boa tarde", "boa noite", " tudo bem", "menu", "começar", "comecar")) {
+    return "Oi! 😊 Eu sou a Malú, atendente virtual da MP Esquina do Açaí!\n\nPosso ajudar com:\n1️⃣ Cardápio e preços\n2️⃣ Adicionais\n3️⃣ Horários\n4️⃣ Como fazer seu pedido\n\nÉ só escrever sua dúvida!";
+  }
+
+  return "Obrigada pela mensagem! 😊 Ainda estou aprendendo a atender por aqui. Você pode perguntar sobre cardápio, preços, adicionais, horários ou pedir para falar com a equipe.";
 }
 
 async function sendWhatsAppText(to, body) {
