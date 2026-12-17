@@ -67,7 +67,7 @@ app.post("/webhook", async (req, res) => {
   } catch (error) {
     console.error("Erro ao processar webhook:", error.message);
   }
-}
+});
 
 function generateMaluReply(customerMessage) {
   const text = customerMessage
