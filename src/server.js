@@ -67,8 +67,18 @@ app.post("/webhook", async (req, res) => {
           let answer;
           if (message.type === "text" && message.text?.body) {
             answer = generateMaluReply(message.text.body, message.from);
+          } else if (message.type === "audio" && message.audio?.id) {
+            try {
+              const transcript = await transcribeWhatsAppAudio(message.audio.id, message.audio.mime_type);
+              answer = generateMaluReply(transcript, message.from);
+            } catch (audioError) {
+              console.error("Falha ao processar áudio:", audioError.message);
+              answer = audioError.message === "OPENAI_API_KEY ausente"
+                ? "Recebi seu áudio! 🎧 Para eu entender o que você falou, a transcrição ainda precisa ser ativada pela equipe. Por enquanto, pode escrever sua mensagem por aqui. 😊"
+                : "Recebi seu áudio, mas não consegui entender dessa vez. Pode enviar novamente ou escrever sua mensagem? 😊";
+            }
           } else {
-            answer = "No momento consigo entender mensagens de texto. Escreva sua dúvida que vou tentar ajudar! 😊";
+            answer = "No momento consigo entender mensagens de texto e áudio. Envie uma mensagem escrita ou um áudio de voz. 😊";
           }
           await sendWhatsAppText(message.from, answer);
         }
@@ -78,6 +88,56 @@ app.post("/webhook", async (req, res) => {
     console.error("Erro ao processar webhook:", error.message);
   }
 });
+
+async function transcribeWhatsAppAudio(mediaId, mimeType = "audio/ogg") {
+  const openAiKey = process.env.OPENAI_API_KEY;
+  if (!openAiKey) throw new Error("OPENAI_API_KEY ausente");
+  if (!WHATSAPP_TOKEN) throw new Error("Token do WhatsApp ausente");
+
+  // Primeiro obtém da Meta a URL temporária do arquivo de áudio.
+  const mediaResponse = await fetch(`https://graph.facebook.com/${API_VERSION}/${mediaId}`, {
+    headers: { Authorization: `Bearer ${WHATSAPP_TOKEN}` }
+  });
+  if (!mediaResponse.ok) {
+    throw new Error(`Não foi possível localizar o áudio na Meta (${mediaResponse.status}).`);
+  }
+  const mediaInfo = await mediaResponse.json();
+  if (!mediaInfo.url) throw new Error("A Meta não retornou o endereço do áudio.");
+
+  // Depois baixa o áudio usando o token da conta do WhatsApp.
+  const audioResponse = await fetch(mediaInfo.url, {
+    headers: { Authorization: `Bearer ${WHATSAPP_TOKEN}` }
+  });
+  if (!audioResponse.ok) {
+    throw new Error(`Não foi possível baixar o áudio (${audioResponse.status}).`);
+  }
+  const audioBuffer = Buffer.from(await audioResponse.arrayBuffer());
+  const safeMime = (mimeType || mediaInfo.mime_type || "audio/ogg").split(";")[0];
+  const extension = safeMime.includes("mpeg") ? "mp3"
+    : safeMime.includes("mp4") ? "m4a"
+    : safeMime.includes("wav") ? "wav"
+    : safeMime.includes("webm") ? "webm"
+    : "ogg";
+
+  // Envia o arquivo para transcrição. O texto segue para o mesmo organizador de pedidos.
+  const form = new FormData();
+  form.append("file", new Blob([audioBuffer], { type: safeMime }), `mensagem.${extension}`);
+  form.append("model", "gpt-4o-mini-transcribe");
+  form.append("language", "pt");
+  const transcriptionResponse = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${openAiKey}` },
+    body: form
+  });
+  if (!transcriptionResponse.ok) {
+    const details = await transcriptionResponse.text();
+    console.error("Erro da transcrição OpenAI:", details);
+    throw new Error(`Serviço de transcrição indisponível (${transcriptionResponse.status}).`);
+  }
+  const transcription = await transcriptionResponse.json();
+  if (!transcription.text?.trim()) throw new Error("O áudio não gerou texto.");
+  return transcription.text.trim();
+}
 
 const customerFlows = new Map();
 const DIGITAL_MENU_URL = "https://mayconalp-tech.github.io/mp-esquina-do-acai/";
