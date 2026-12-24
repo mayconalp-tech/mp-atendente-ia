@@ -65,6 +65,20 @@ app.post("/webhook", async (req, res) => {
         for (const message of value.messages || []) {
           if (!message.from) continue;
           let answer;
+          try {
+            await refreshManualStoreStatus();
+          } catch (statusError) {
+            console.error("Não foi possível verificar se a loja está aberta:", statusError.message);
+            await sendWhatsAppText(message.from, "No momento não consegui confirmar se a loja está aberta. Por segurança, não vou registrar pedidos agora. Tente novamente em alguns instantes. 💜");
+            continue;
+          }
+          if (!manualStoreOpen) {
+            customerFlows.delete(message.from);
+            answer = "🌙 *A MP Esquina do Açaí está fechada no momento.* Não estamos recebendo nem confirmando pedidos agora. Quando a loja abrir, será um prazer atender você! 💜";
+            await sendWhatsAppText(message.from, answer);
+            closedNoticeSent.add(message.from);
+            continue;
+          }
           if (message.type === "text" && message.text?.body) {
             answer = await generateMaluReply(message.text.body, message.from);
           } else if (message.type === "interactive" && message.interactive?.button_reply?.id === "malu_confirm_order") {
@@ -152,9 +166,24 @@ async function transcribeWhatsAppAudio(mediaId, mimeType = "audio/ogg") {
 
 const customerFlows = new Map();
 const closedNoticeSent = new Set();
+let manualStoreOpen = true;
 const DIGITAL_MENU_URL = "https://mayconalp-tech.github.io/mp-esquina-do-acai/";
 const MP_SUPABASE_URL = "https://lgsixztftreaxhydtnas.supabase.co";
 const MP_SUPABASE_KEY = "sb_publishable_9oIbAxOosiGIbaPtZl8lLw_k2fgTCrX";
+
+async function refreshManualStoreStatus() {
+  const response = await fetch(MP_SUPABASE_URL + "/rest/v1/store_settings?id=eq.1&select=data", {
+    headers: { apikey: MP_SUPABASE_KEY, Authorization: "Bearer " + MP_SUPABASE_KEY }
+  });
+  if (!response.ok) throw new Error("Falha ao consultar o status remoto da loja.");
+  const rows = await response.json();
+  const settings = rows?.[0]?.data?.settings;
+  if (!settings || typeof settings.storeOpen !== "boolean") {
+    throw new Error("Status da loja ainda não foi configurado no painel.");
+  }
+  manualStoreOpen = settings.storeOpen;
+  return manualStoreOpen;
+}
 let deliverySettingsCache = null;
 let deliverySettingsCachedAt = 0;
 let menuOptionsCache = null;
@@ -258,16 +287,7 @@ function moneyBRL(value) {
 }
 
 function isStoreOpen() {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "America/Recife",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(new Date());
-  const hour = Number(parts.find(part => part.type === "hour")?.value || 0);
-  const minute = Number(parts.find(part => part.type === "minute")?.value || 0);
-  const currentMinutes = hour * 60 + minute;
-  return currentMinutes >= 19 * 60 && currentMinutes <= 23 * 60 + 45;
+  return manualStoreOpen;
 }
 
 function closedStoreNotice() {
