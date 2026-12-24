@@ -42,13 +42,23 @@ function validMetaSignature(req) {
 }
 
 app.post("/webhook", async (req, res) => {
-  if (!validMetaSignature(req)) return res.sendStatus(401);
+  // Registra apenas metadados técnicos, sem gravar o conteúdo nem o telefone do cliente.
+  console.log("Webhook POST recebido", {
+    hasSignature: Boolean(req.get("x-hub-signature-256")),
+    object: req.body?.object || null
+  });
+
+  if (!validMetaSignature(req)) {
+    console.error("Webhook rejeitado: assinatura Meta inválida ou META_APP_SECRET divergente.");
+    return res.sendStatus(401);
+  }
 
   // Confirma o recebimento rapidamente para a Meta.
   res.sendStatus(200);
 
   try {
     const entries = req.body?.entry || [];
+    console.log("Webhook validado. Quantidade de entradas:", entries.length);
     for (const entry of entries) {
       for (const change of entry.changes || []) {
         const value = change.value || {};
