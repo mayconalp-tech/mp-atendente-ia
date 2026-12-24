@@ -270,7 +270,7 @@ function parseOrderText(message) {
 
 function finalOrderSummary(flow) {
   const size = flow.size || "Tamanho não informado";
-  const priceMatch = size.match(/R\\$\\s*(\\d+)/);
+  const priceMatch = size.match(/R\$\s*(\d+)/);
   const itemPrice = priceMatch ? Number(priceMatch[1]) : null;
   const basePrice = itemPrice !== null ? moneyBRL(itemPrice) : "A confirmar";
   const deliveryFee = flow.receiving === "Entrega" ? Number(flow.deliveryFee) : 0;
@@ -406,7 +406,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
     if (address.length < 8) return "Pode enviar o endereço completo, com rua, número, bairro e cidade? Preciso desses dados para calcular a rota.";
     try {
       const settings = await getDeliverySettings();
-      const destination = /(recife|pernambuco|\\bpe\\b)/i.test(address) ? address : address + ", Recife, Pernambuco, Brasil";
+      const destination = /(recife|pernambuco|\bpe\b)/i.test(address) ? address : address + ", Recife, Pernambuco, Brasil";
       const km = await drivingDistanceKm(settings.origin, destination);
       flow.address = address;
       flow.deliveryKm = km;
