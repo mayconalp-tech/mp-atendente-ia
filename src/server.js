@@ -307,6 +307,38 @@ function finalOrderSummary(flow) {
   return closedStoreNotice() + lines.join("\n");
 }
 
+function printerOrderSummary(flow, customerId) {
+  const size = flow.size || "Tamanho não informado";
+  const priceMatch = size.match(/R\$\s*(\d+)/);
+  const itemPrice = priceMatch ? Number(priceMatch[1]) : null;
+  const deliveryFee = flow.receiving === "Entrega" ? Number(flow.deliveryFee || 0) : 0;
+  const total = itemPrice !== null ? moneyBRL(itemPrice + deliveryFee) : "A confirmar";
+  const lines = [
+    "MP ESQUINA DO AÇAÍ",
+    "==============================",
+    "PEDIDO CONFIRMADO",
+    "CLIENTE: Não informado",
+    "TELEFONE: " + (customerId || "Não informado"),
+    "------------------------------",
+    "ITENS:",
+    "1x " + size.split(" — ")[0] + " ........ " + (itemPrice !== null ? moneyBRL(itemPrice) : "A confirmar"),
+    "SABORES: " + (flow.flavors?.join(", ") || "Não informados"),
+    "FRUTAS: " + (flow.fruits?.join(", ") || "—"),
+    "ACOMPANHAMENTOS: " + (flow.extras?.join(", ") || "—"),
+    "CALDAS: " + (flow.sauces?.join(", ") || "—"),
+    "------------------------------",
+    "RECEBIMENTO: " + (flow.receiving || "Não informado"),
+    ...(flow.address ? ["ENDEREÇO: " + flow.address] : []),
+    "PAGAMENTO: " + (flow.payment || "Não informado"),
+    "VALOR DOS ITENS: " + (itemPrice !== null ? moneyBRL(itemPrice) : "A confirmar"),
+    "ENTREGA: " + moneyBRL(deliveryFee),
+    "TOTAL: " + total,
+    "OBSERVAÇÕES: —",
+    "=============================="
+  ];
+  return lines.join("\n");
+}
+
 function orderSummary(flow) {
   return closedStoreNotice() + "🧾 *CONFIRA SEU PEDIDO:*\n" +
     "• Tamanho: " + (flow.size || "Ainda não escolhido") + "\n" +
@@ -423,7 +455,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
   if (flow?.step === "final_confirm") {
     if (text === "confirmar pedido") {
       customerFlows.delete(customerId);
-      return "✅ *PEDIDO CONFIRMADO!*\n\n" + finalOrderSummary(flow) + "\n\nObrigado por pedir na MP Esquina do Açaí! 💜 A equipe fará a conferência final de disponibilidade e entrega.";
+      return "PEDIDO CONFIRMADO!\n\n" + printerOrderSummary(flow, customerId) + "\n\nObrigado por pedir na MP Esquina do Açaí! A equipe fará a conferência final de disponibilidade e entrega.";
     }
 
     // Permite mudar de entrega para retirada antes de confirmar.
