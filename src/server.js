@@ -176,13 +176,13 @@ function parseOrderText(message) {
 
 function finalOrderSummary(flow) {
   const size = flow.size || "Tamanho não informado";
-  const priceMatch = size.match(/R\\$\\s*(\\d+)/);
+  const priceMatch = size.match(/R\$\s*(\d+)/);
   const basePrice = priceMatch ? "R$ " + priceMatch[1] + ",00" : "A confirmar";
   const lines = [
     "🍇 *---MP ESQUINA DO AÇAÍ---*",
     "",
     "*ITENS:*",
-    "1) 1x " + size,
+    "1. 1x " + size.replace(/\\s+—\\s+R\\$\\s*\\d+/, "") + " ------ (" + (priceMatch ? "R$ " + priceMatch[1] + ",00 cada" : "valor a confirmar") + ")",
     "Sabores: " + (flow.flavors?.join(", ") || "Não informados"),
     "",
     "Acompanhamentos:",
@@ -203,15 +203,15 @@ function finalOrderSummary(flow) {
     "*Recebimento:* " + (flow.receiving || "Não informado"),
     "*Observações:* —"
   ];
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 function orderSummary(flow) {
-  return "🧾 CONFIRME SEU PEDIDO:\\n" +
-    "• Tamanho: " + (flow.size || "Ainda não escolhido") + "\\n" +
-    "• Frutas: " + (flow.fruits?.join(", ") || "Nenhuma informada") + "\\n" +
-    "• Acompanhamentos/adicionais: " + (flow.extras?.join(", ") || "Nenhum informado") + "\\n" +
-    "• Caldas: " + (flow.sauces?.join(", ") || "Nenhuma informada") + "\\n\\n" +
+  return "🧾 CONFIRME SEU PEDIDO:\n" +
+    "• Tamanho: " + (flow.size || "Ainda não escolhido") + "\n" +
+    "• Frutas: " + (flow.fruits?.join(", ") || "Nenhuma informada") + "\n" +
+    "• Acompanhamentos/adicionais: " + (flow.extras?.join(", ") || "Nenhum informado") + "\n" +
+    "• Caldas: " + (flow.sauces?.join(", ") || "Nenhuma informada") + "\n\n" +
     "Está tudo certinho? Responda SIM para confirmar ou escreva o que deseja alterar. 😊";
 }
 
@@ -279,13 +279,13 @@ function generateMaluReply(customerMessage, customerId = "default") {
     flow.receiving = customerMessage.trim();
     flow.step = "final_confirm";
     customerFlows.set(customerId, flow);
-    return finalOrderSummary(flow) + "\\n\\nSe estiver tudo correto, toque no botão abaixo para confirmar seu pedido. 💜\\n[[MALU_CONFIRM_BUTTON]]";
+    return finalOrderSummary(flow) + "\n\nSe estiver tudo correto, toque no botão abaixo para confirmar seu pedido. 💜\n[[MALU_CONFIRM_BUTTON]]";
   }
 
   if (flow?.step === "final_confirm") {
     if (text === "confirmar pedido") {
       customerFlows.delete(customerId);
-      return "✅ *PEDIDO CONFIRMADO!*\\n\\n" + finalOrderSummary(flow) + "\\n\\nObrigado por pedir na MP Esquina do Açaí! 💜 A equipe fará a conferência final de disponibilidade e entrega.";
+      return "✅ *PEDIDO CONFIRMADO!*\n\n" + finalOrderSummary(flow) + "\n\nObrigado por pedir na MP Esquina do Açaí! 💜 A equipe fará a conferência final de disponibilidade e entrega.";
     }
     return "Seu pedido está aguardando confirmação. Toque no botão *Confirmar pedido* para finalizar, ou me diga o que deseja corrigir. 😊";
   }
@@ -314,7 +314,7 @@ function generateMaluReply(customerMessage, customerId = "default") {
 }
 async function sendWhatsAppText(to, body) {
   const wantsConfirmButton = body.includes("[[MALU_CONFIRM_BUTTON]]");
-  const cleanBody = body.replace("\\n[[MALU_CONFIRM_BUTTON]]", "").replace("[[MALU_CONFIRM_BUTTON]]", "");
+  const cleanBody = body.replace("\n[[MALU_CONFIRM_BUTTON]]", "").replace("[[MALU_CONFIRM_BUTTON]]", "");
   if (!WHATSAPP_TOKEN || !PHONE_NUMBER_ID) {
     console.log("WhatsApp ainda não configurado. Mensagem recebida de:", to);
     return;
