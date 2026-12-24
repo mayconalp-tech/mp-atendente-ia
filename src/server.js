@@ -147,6 +147,8 @@ const MP_SUPABASE_URL = "https://lgsixztftreaxhydtnas.supabase.co";
 const MP_SUPABASE_KEY = "sb_publishable_9oIbAxOosiGIbaPtZl8lLw_k2fgTCrX";
 let deliverySettingsCache = null;
 let deliverySettingsCachedAt = 0;
+let menuOptionsCache = null;
+let menuOptionsCachedAt = 0;
 
 async function getDeliverySettings() {
   if (deliverySettingsCache && Date.now() - deliverySettingsCachedAt < 60000) return deliverySettingsCache;
@@ -166,6 +168,31 @@ async function getDeliverySettings() {
   };
   deliverySettingsCachedAt = Date.now();
   return deliverySettingsCache;
+}
+
+async function getMenuOptions() {
+  if (menuOptionsCache && Date.now() - menuOptionsCachedAt < 60000) return menuOptionsCache;
+  const response = await fetch(MP_SUPABASE_URL + "/rest/v1/store_settings?id=eq.1&select=data", {
+    headers: { apikey: MP_SUPABASE_KEY, Authorization: "Bearer " + MP_SUPABASE_KEY }
+  });
+  if (!response.ok) throw new Error("Não consegui carregar o cardápio da loja.");
+  const rows = await response.json();
+  const configured = rows?.[0]?.data?.data?.flavors;
+  const defaults = ["Açaí", "Cupuaçu", "Ninho com Nutella", "Chocomenta", "Sensação", "Morango com Ninho", "Mousse de Limão", "Graviola", "Delícia de Abacaxi", "Kinder Joe", "Chocolate Belga", "Ovomaltine", "Nutella Trufada"];
+  menuOptionsCache = Array.isArray(configured) && configured.length
+    ? configured.map(item => typeof item === "string" ? item : item?.name).filter(Boolean)
+    : defaults;
+  menuOptionsCachedAt = Date.now();
+  return menuOptionsCache;
+}
+
+function normalizeForMatch(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+function flavorMenuText(flavors) {
+  return "SABORES DISPONÍVEIS:\\n" + flavors.map((flavor, index) => (index + 1) + "️⃣ " + flavor).join("\\n") +
+    "\\n\\nEscolha pelo menos 1 sabor. Você pode escolher até 2 sabores.";
 }
 
 async function geocodeAddress(address) {
@@ -239,10 +266,14 @@ function closedStoreNotice() {
 }
 
 
-function parseOrderText(message) {
+function parseOrderText(message, availableFlavors = []) {
   const raw = message.trim();
   const normalized = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const result = { fruits: [], extras: [], sauces: [], size: null };
+  const result = { fruits: [], extras: [], sauces: [], flavors: [], size: null };
+  for (const flavor of availableFlavors) {
+    const key = normalizeForMatch(flavor);
+    if (key && normalized.includes(key) && !result.flavors.includes(flavor)) result.flavors.push(flavor);
+  }
   const sizePatterns = [
     { re: /\b400\s*ml\b/, value: "400 ml — R$ 12" },
     { re: /\bh1\b/, value: "H1 — R$ 15" },
@@ -355,8 +386,15 @@ async function generateMaluReply(customerMessage, customerId = "default") {
   const text = customerMessage.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const flow = customerFlows.get(customerId);
   const number = text.replace(/[^\d]/g, "");
-  const parsed = parseOrderText(customerMessage);
-  const hasIngredients = parsed.fruits.length || parsed.extras.length || parsed.sauces.length;
+  let availableFlavors;
+  try {
+    availableFlavors = await getMenuOptions();
+  } catch (error) {
+    console.error("Falha ao carregar sabores do cardápio:", error.message);
+    availableFlavors = ["Açaí", "Cupuaçu", "Ninho com Nutella", "Chocomenta", "Sensação", "Morango com Ninho", "Mousse de Limão", "Graviola", "Delícia de Abacaxi", "Kinder Joe", "Chocolate Belga", "Ovomaltine", "Nutella Trufada"];
+  }
+  const parsed = parseOrderText(customerMessage, availableFlavors);
+  const hasIngredients = parsed.fruits.length || parsed.extras.length || parsed.sauces.length || parsed.flavors.length;
 
   if (text.includes("cardapio digital") || text.includes("link do cardapio") || text === "digital") {
     customerFlows.delete(customerId);
@@ -371,13 +409,29 @@ async function generateMaluReply(customerMessage, customerId = "default") {
       next.fruits = parsed.fruits;
       next.extras = parsed.extras;
       next.sauces = parsed.sauces;
+      if (parsed.flavors.length) next.flavors = parsed.flavors.slice(0, 2);
     }
-    next.step = next.size ? "confirm" : "size";
+    next.step = !next.size ? "size" : (!next.flavors?.length ? "flavor" : "confirm");
     customerFlows.set(customerId, next);
     if (!next.size) {
       return "Entendi suas escolhas! 💜 Só falta escolher o tamanho do açaí:\n1️⃣ 400 ml — R$ 12\n2️⃣ H1 — R$ 15\n3️⃣ H2 M — R$ 21\n4️⃣ H2 G — R$ 27\n\nResponda de 1 a 4.\n\n" + orderSummary(next);
     }
+    if (!next.flavors?.length) {
+      return "Tamanho anotado! 💜 Para continuar, escolha o sabor do seu açaí.\n\n" + flavorMenuText(availableFlavors) + "\n\nVocê também pode escolher pelo cardápio digital: " + DIGITAL_MENU_URL;
+    }
     return orderSummary(next);
+  }
+
+  if (flow?.step === "flavor") {
+    const selected = parsed.flavors;
+    if (!selected.length) {
+      return "Ainda falta escolher pelo menos um sabor. 💜\\n\\n" + flavorMenuText(availableFlavors) +
+        "\\n\\nDigite o nome de 1 ou 2 sabores, ou escolha pelo cardápio digital: " + DIGITAL_MENU_URL;
+    }
+    flow.flavors = selected.slice(0, 2);
+    flow.step = "confirm";
+    customerFlows.set(customerId, flow);
+    return orderSummary(flow);
   }
 
   if (flow?.step === "confirm") {
@@ -389,11 +443,17 @@ async function generateMaluReply(customerMessage, customerId = "default") {
     if (["nao", "não", "cancela", "cancelar"].includes(text)) {
       return "Sem problema! 😊 Você pode escrever o que deseja alterar no pedido ou escolher o cardápio digital:\n" + DIGITAL_MENU_URL;
     }
-    const revised = parseOrderText(customerMessage);
+    const revised = parseOrderText(customerMessage, availableFlavors);
     if (revised.size) flow.size = revised.size;
+    if (revised.flavors.length) flow.flavors = revised.flavors.slice(0, 2);
     if (revised.fruits.length) flow.fruits = revised.fruits;
     if (revised.extras.length) flow.extras = revised.extras;
     if (revised.sauces.length) flow.sauces = revised.sauces;
+    if (!flow.flavors?.length) {
+      flow.step = "flavor";
+      customerFlows.set(customerId, flow);
+      return "Antes de confirmar, preciso que escolha pelo menos um sabor.\\n\\n" + flavorMenuText(availableFlavors);
+    }
     customerFlows.set(customerId, flow);
     return orderSummary(flow);
   }
@@ -401,8 +461,12 @@ async function generateMaluReply(customerMessage, customerId = "default") {
   if (flow?.step === "size" && /^[1-4]$/.test(number)) {
     const sizes = {"1":"400 ml — R$ 12","2":"H1 — R$ 15","3":"H2 M — R$ 21","4":"H2 G — R$ 27"};
     flow.size = sizes[number];
-    flow.step = "confirm";
+    flow.step = flow.flavors?.length ? "confirm" : "flavor";
     customerFlows.set(customerId, flow);
+    if (!flow.flavors?.length) {
+      return "Tamanho escolhido! 💜 Agora é obrigatório escolher o sabor.\\n\\n" +
+        flavorMenuText(availableFlavors) + "\\n\\nVocê pode escolher até 2 sabores.";
+    }
     return orderSummary(flow);
   }
   if (flow?.step === "payment") {
