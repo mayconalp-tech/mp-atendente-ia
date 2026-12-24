@@ -69,6 +69,8 @@ app.post("/webhook", async (req, res) => {
             answer = await generateMaluReply(message.text.body, message.from);
           } else if (message.type === "interactive" && message.interactive?.button_reply?.id === "malu_confirm_order") {
             answer = await generateMaluReply("confirmar pedido", message.from);
+          } else if (message.type === "interactive" && message.interactive?.button_reply?.id === "malu_edit_order") {
+            answer = await generateMaluReply("editar pedido", message.from);
           } else if (message.type === "audio" && message.audio?.id) {
             try {
               const transcript = await transcribeWhatsAppAudio(message.audio.id, message.audio.mime_type);
@@ -377,7 +379,8 @@ function orderSummary(flow) {
     "• Frutas: " + (flow.fruits?.join(", ") || "Nenhuma informada") + "\n" +
     "• Acompanhamentos: " + (flow.extras?.join(", ") || "Nenhum informado") + "\n" +
     "• Caldas: " + (flow.sauces?.join(", ") || "Nenhuma informada") + "\n\n" +
-    "Está tudo certinho?\nResponda *SIM* para confirmar ou *NÃO* para me dizer o que deseja alterar.\n\n" +
+    "Está faltando algum item? Pode escrever agora o que deseja acrescentar, por exemplo: *faltou banana e granola*. Vou adicionar ao pedido sem começar tudo de novo.\n\n" +
+    "Se quiser corrigir algo, diga o que deseja mudar. Vou manter os outros itens escolhidos.\n\n" +
     "Se preferir, faça seu pedido pelo *cardápio digital*:\n" + DIGITAL_MENU_URL + "\n\n" +
     "😊";
 }
@@ -506,8 +509,8 @@ async function generateMaluReply(customerMessage, customerId = "default") {
     customerFlows.set(customerId, flow);
     return finalOrderSummary(flow) + "\n\n" +
       (isStoreOpen()
-        ? "Se estiver tudo correto, toque no botão abaixo para confirmar seu pedido. 💜\n[[MALU_CONFIRM_BUTTON]]"
-        : "Este é um pedido antecipado. A equipe vai conferir e organizar para preparar assim que a loja abrir às 19h. Se estiver tudo correto, toque no botão abaixo para confirmar. 💜\n[[MALU_CONFIRM_BUTTON]]");
+        ? "Se estiver tudo correto, escolha *Confirmar pedido* ou *Editar pedido*. 💜\n[[MALU_CONFIRM_BUTTON]]"
+        : "Este é um pedido antecipado. A equipe vai conferir e organizar para preparar assim que a loja abrir às 19h. Se estiver tudo correto, escolha *Confirmar pedido* ou *Editar pedido*. 💜\n[[MALU_CONFIRM_BUTTON]]");
   }
 
   if (flow?.step === "delivery_address") {
@@ -538,6 +541,25 @@ async function generateMaluReply(customerMessage, customerId = "default") {
         ? "A equipe fará a conferência final do pedido."
         : "Este é um PEDIDO ANTECIPADO. Ele ficará registrado para a equipe conferir e organizar a preparação quando a loja abrir, às 19h.";
       return "PEDIDO CONFIRMADO!\n\n" + receipt + "\n\n" + closedMessage + "\n\nPARA IMPRIMIR: toque neste link no celular com o MP Impressão instalado:\n" + printLink + "\n\nObrigado por pedir na MP Esquina do Açaí! 💜";
+    }
+
+    if (text === "editar pedido" || text === "editar") {
+      return "Claro! 😊 Seu pedido continua salvo aqui. Diga o que faltou ou o que deseja corrigir, por exemplo: *acrescentar banana e granola*. Não precisa começar novamente. 💜";
+    }
+
+    // Acrescenta os novos itens ao pedido atual, sem apagar o que já foi escolhido.
+    const additions = parseOrderText(customerMessage, availableFlavors);
+    const hasChanges = Boolean(additions.size || additions.flavors.length || additions.fruits.length || additions.extras.length || additions.sauces.length);
+    if (hasChanges) {
+      if (additions.size) flow.size = additions.size;
+      flow.flavors = [...new Set([...(flow.flavors || []), ...additions.flavors])].slice(0, 2);
+      flow.fruits = [...new Set([...(flow.fruits || []), ...additions.fruits])];
+      flow.extras = [...new Set([...(flow.extras || []), ...additions.extras])];
+      flow.sauces = [...new Set([...(flow.sauces || []), ...additions.sauces])];
+      customerFlows.set(customerId, flow);
+      return "Prontinho! 💜 Atualizei seu pedido e mantive os itens anteriores.\\n\\n" +
+        finalOrderSummary(flow) +
+        "\\n\\nSe estiver tudo certo, toque em *Confirmar pedido*. Se faltar algo, escreva aqui ou toque em *Editar pedido*. 💜\\n[[MALU_CONFIRM_BUTTON]]";
     }
 
     // Permite mudar de entrega para retirada antes de confirmar.
@@ -621,6 +643,9 @@ async function sendWhatsAppText(to, body) {
               buttons: [{
                 type: "reply",
                 reply: { id: "malu_confirm_order", title: "Confirmar pedido" }
+              }, {
+                type: "reply",
+                reply: { id: "malu_edit_order", title: "Editar pedido" }
               }]
             }
           }
