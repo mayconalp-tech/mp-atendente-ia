@@ -159,7 +159,7 @@ function isStoreOpen() {
 
 function closedStoreNotice() {
   return isStoreOpen() ? "" :
-    "🌙 *Estamos fora do horário de atendimento (19h às 23h45).* Você pode deixar seu pedido antecipado por aqui. A equipe vai recebê-lo e conferir para preparar assim que a loja abrir às 19h. 💜\n\n";
+    "🌙 *A loja está fechada neste momento.* Nosso atendimento começa às *19h* e vai até *23h45*. Você pode deixar seu pedido antecipado por aqui; a equipe poderá conferi-lo e organizar a preparação para quando a loja abrir. 💜\n\n";
 }
 
 
@@ -222,7 +222,7 @@ function finalOrderSummary(flow) {
     "*Recebimento:* " + (flow.receiving || "Não informado"),
     "*Observações:* —"
   ];
-  return lines.join("\n");
+  return closedStoreNotice() + lines.join("\n");
 }
 
 function orderSummary(flow) {
