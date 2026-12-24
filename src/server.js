@@ -622,7 +622,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
 
   if (["oi","ola","bom dia","boa tarde","boa noite","menu","começar","comecar"].some(v => text.includes(v))) {
     customerFlows.delete(customerId);
-    return "Oi! 😊 Eu sou a Malú, atendente virtual da MP Esquina do Açaí!\n\nComo posso ajudar?\n1️⃣ Tamanhos, preços e cardápio\n2️⃣ Adicionais\n3️⃣ Horários de atendimento\n4️⃣ Fazer um pedido\n\n💡 Você pode escrever todos os itens que deseja de uma vez. Eu organizo e peço sua confirmação.\n\n📲 Cardápio digital: " + DIGITAL_MENU_URL;
+    return "Oi! 😊 Eu sou a Malú, a nova atendente da MP Esquina do Açaí. 💜\n\nComo posso ajudar?\n1️⃣ Tamanhos, preços e cardápio\n2️⃣ Adicionais\n3️⃣ Horários de atendimento\n4️⃣ Fazer um pedido\n\n💡 Você pode escrever todos os itens que deseja de uma vez. Eu organizo e peço sua confirmação.\n\n📲 Cardápio digital: " + DIGITAL_MENU_URL;
   }
   if (["horario","horarios","abre","aberto","funciona","fecha"].some(v => text.includes(v))) return "🕖 Nosso horário é das 19h às 23h45. 😊";
   return "Pode me dizer tudo o que deseja no açaí em uma única mensagem, incluindo frutas, acompanhamentos e caldas. Eu organizo seu pedido e mostro para você confirmar. 😊\n\n📲 Cardápio digital: " + DIGITAL_MENU_URL;
