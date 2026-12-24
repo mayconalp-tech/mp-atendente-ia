@@ -376,6 +376,7 @@ function printerOrderSummary(flow, customerId) {
 function orderSummary(flow) {
   return closedStoreNotice() + "🧾 *CONFIRA SEU PEDIDO:*\n" +
     "• Tamanho: " + (flow.size || "Ainda não escolhido") + "\n" +
+    "• Sabores: " + (flow.flavors?.join(", ") || "Ainda não escolhidos") + "\n" +
     "• Frutas: " + (flow.fruits?.join(", ") || "Nenhuma informada") + "\n" +
     "• Acompanhamentos: " + (flow.extras?.join(", ") || "Nenhum informado") + "\n" +
     "• Caldas: " + (flow.sauces?.join(", ") || "Nenhuma informada") + "\n\n" +
@@ -571,7 +572,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
       customerFlows.set(customerId, flow);
       return "Sem problema! 😊 Alterei para *retirada no balcão*, sem taxa de entrega.\n\n" +
         finalOrderSummary(flow) +
-        "\n\nSe estiver tudo certo, toque no botão *Confirmar pedido*. Se quiser mudar mais alguma coisa, pode escrever aqui. 💜\n[[MALU_CONFIRM_BUTTON]]";
+        "\n\nSe estiver tudo certo, escolha *Confirmar pedido*. Para corrigir ou acrescentar itens, toque em *Editar pedido* ou escreva aqui. 💜\n[[MALU_CONFIRM_BUTTON]]";
     }
 
     // Permite voltar para entrega e calcular novamente.
@@ -589,7 +590,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
       return "Sem problema! 😊 O que deseja alterar? Pode escrever, por exemplo: *quero retirar na loja*, *quero entrega* ou diga qual item deseja mudar. Ainda não confirmei o pedido.";
     }
 
-    return "Seu pedido está aguardando confirmação. 😊 Você pode tocar em *Confirmar pedido* ou escrever a alteração, por exemplo: *vou retirar na loja* ou *quero mudar para entrega*. O pedido ainda não foi confirmado.";
+    return "Seu pedido está aguardando confirmação. 😊 Toque em *Editar pedido* para acrescentar ou corrigir itens, ou em *Confirmar pedido* quando estiver tudo certo. O pedido ainda não foi confirmado.";
   }
 
   const choice = text.replace(/\s+/g, "").replace(/[^\d]/g, "");
