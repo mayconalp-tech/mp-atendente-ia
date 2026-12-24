@@ -182,7 +182,7 @@ function finalOrderSummary(flow) {
     "🍇 *---MP ESQUINA DO AÇAÍ---*",
     "",
     "*ITENS:*",
-    "1. 1x " + size.replace(/\\s+—\\s+R\\$\\s*\\d+/, "") + " ------ (" + (priceMatch ? "R$ " + priceMatch[1] + ",00 cada" : "valor a confirmar") + ")",
+    "1. 1x " + size.split(" — ")[0] + " ------ (" + (priceMatch ? "R$ " + priceMatch[1] + ",00 cada" : "valor a confirmar") + ")",
     "Sabores: " + (flow.flavors?.join(", ") || "Não informados"),
     "",
     "Acompanhamentos:",
