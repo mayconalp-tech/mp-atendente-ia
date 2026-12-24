@@ -67,6 +67,8 @@ app.post("/webhook", async (req, res) => {
           let answer;
           if (message.type === "text" && message.text?.body) {
             answer = generateMaluReply(message.text.body, message.from);
+          } else if (message.type === "interactive" && message.interactive?.button_reply?.id === "malu_confirm_order") {
+            answer = generateMaluReply("confirmar pedido", message.from);
           } else if (message.type === "audio" && message.audio?.id) {
             try {
               const transcript = await transcribeWhatsAppAudio(message.audio.id, message.audio.mime_type);
@@ -172,6 +174,38 @@ function parseOrderText(message) {
   return result;
 }
 
+function finalOrderSummary(flow) {
+  const size = flow.size || "Tamanho não informado";
+  const priceMatch = size.match(/R\\$\\s*(\\d+)/);
+  const basePrice = priceMatch ? "R$ " + priceMatch[1] + ",00" : "A confirmar";
+  const lines = [
+    "🍇 *---MP ESQUINA DO AÇAÍ---*",
+    "",
+    "*ITENS:*",
+    "1) 1x " + size,
+    "Sabores: " + (flow.flavors?.join(", ") || "Não informados"),
+    "",
+    "Acompanhamentos:",
+    (flow.extras?.length ? flow.extras.join(", ") : "—"),
+    "",
+    "Frutas:",
+    (flow.fruits?.length ? flow.fruits.join(", ") : "—"),
+    "",
+    "Caldas:",
+    (flow.sauces?.length ? flow.sauces.join(", ") : "—"),
+    "",
+    "Adicionais: —",
+    "",
+    "*Valor dos itens:* " + basePrice,
+    "*Valor da entrega:* A confirmar pela equipe",
+    "*TOTAL:* A confirmar pela equipe",
+    "*Pagamento:* " + (flow.payment || "Não informado"),
+    "*Recebimento:* " + (flow.receiving || "Não informado"),
+    "*Observações:* —"
+  ];
+  return lines.join("\\n");
+}
+
 function orderSummary(flow) {
   return "🧾 CONFIRME SEU PEDIDO:\\n" +
     "• Tamanho: " + (flow.size || "Ainda não escolhido") + "\\n" +
@@ -242,8 +276,18 @@ function generateMaluReply(customerMessage, customerId = "default") {
     return "Escolha 1 para Pix ou 2 para dinheiro.";
   }
   if (flow?.step === "delivery") {
-    customerFlows.delete(customerId);
-    return "Obrigado! 😊 Registrei suas escolhas e a preferência de pagamento (" + flow.payment + ") e recebimento (" + customerMessage.trim() + "). A equipe ainda precisa confirmar disponibilidade, endereço e valor final.";
+    flow.receiving = customerMessage.trim();
+    flow.step = "final_confirm";
+    customerFlows.set(customerId, flow);
+    return finalOrderSummary(flow) + "\\n\\nSe estiver tudo correto, toque no botão abaixo para confirmar seu pedido. 💜\\n[[MALU_CONFIRM_BUTTON]]";
+  }
+
+  if (flow?.step === "final_confirm") {
+    if (text === "confirmar pedido") {
+      customerFlows.delete(customerId);
+      return "✅ *PEDIDO CONFIRMADO!*\\n\\n" + finalOrderSummary(flow) + "\\n\\nObrigado por pedir na MP Esquina do Açaí! 💜 A equipe fará a conferência final de disponibilidade e entrega.";
+    }
+    return "Seu pedido está aguardando confirmação. Toque no botão *Confirmar pedido* para finalizar, ou me diga o que deseja corrigir. 😊";
   }
 
   const choice = text.replace(/\s+/g, "").replace(/[^\d]/g, "");
@@ -269,6 +313,8 @@ function generateMaluReply(customerMessage, customerId = "default") {
   return "Pode me dizer tudo o que deseja no açaí em uma única mensagem, incluindo frutas, acompanhamentos e caldas. Eu organizo seu pedido e mostro para você confirmar. 😊\n\n📲 Cardápio digital: " + DIGITAL_MENU_URL;
 }
 async function sendWhatsAppText(to, body) {
+  const wantsConfirmButton = body.includes("[[MALU_CONFIRM_BUTTON]]");
+  const cleanBody = body.replace("\\n[[MALU_CONFIRM_BUTTON]]", "").replace("[[MALU_CONFIRM_BUTTON]]", "");
   if (!WHATSAPP_TOKEN || !PHONE_NUMBER_ID) {
     console.log("WhatsApp ainda não configurado. Mensagem recebida de:", to);
     return;
@@ -286,8 +332,22 @@ async function sendWhatsAppText(to, body) {
         messaging_product: "whatsapp",
         recipient_type: "individual",
         to,
-        type: "text",
-        text: { preview_url: false, body }
+        ...(wantsConfirmButton ? {
+          type: "interactive",
+          interactive: {
+            type: "button",
+            body: { text: cleanBody },
+            action: {
+              buttons: [{
+                type: "reply",
+                reply: { id: "malu_confirm_order", title: "Confirmar pedido" }
+              }]
+            }
+          }
+        } : {
+          type: "text",
+          text: { preview_url: false, body: cleanBody }
+        })
       })
     }
   );
