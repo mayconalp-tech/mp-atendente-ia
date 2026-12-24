@@ -423,9 +423,37 @@ async function generateMaluReply(customerMessage, customerId = "default") {
   if (flow?.step === "final_confirm") {
     if (text === "confirmar pedido") {
       customerFlows.delete(customerId);
-      return "✅ *PEDIDO CONFIRMADO!*\n\n" + finalOrderSummary(flow) + "\n\nObrigado por pedir na MP Esquina do Açaí! 💜 A equipe fará a conferência final de disponibilidade e entrega.";
+      return "✅ *PEDIDO CONFIRMADO!*\\n\\n" + finalOrderSummary(flow) + "\\n\\nObrigado por pedir na MP Esquina do Açaí! 💜 A equipe fará a conferência final de disponibilidade e entrega.";
     }
-    return "Seu pedido está aguardando confirmação. Toque no botão *Confirmar pedido* para finalizar, ou me diga o que deseja corrigir. 😊";
+
+    // Permite mudar de entrega para retirada antes de confirmar.
+    if (/\\b(retirar|retirada|buscar|busco|pegar|balcao|loja)\\b/.test(text)) {
+      flow.receiving = "Retirada no balcão";
+      flow.address = "";
+      flow.deliveryFee = 0;
+      flow.deliveryKm = 0;
+      customerFlows.set(customerId, flow);
+      return "Sem problema! 😊 Alterei para *retirada no balcão*, sem taxa de entrega.\\n\\n" +
+        finalOrderSummary(flow) +
+        "\\n\\nSe estiver tudo certo, toque no botão *Confirmar pedido*. Se quiser mudar mais alguma coisa, pode escrever aqui. 💜\\n[[MALU_CONFIRM_BUTTON]]";
+    }
+
+    // Permite voltar para entrega e calcular novamente.
+    if (/\\b(entrega|entregar|delivery)\\b/.test(text)) {
+      flow.receiving = "Entrega";
+      flow.address = "";
+      flow.deliveryFee = null;
+      flow.deliveryKm = null;
+      flow.step = "delivery_address";
+      customerFlows.set(customerId, flow);
+      return "Tudo bem! 😊 Vamos voltar para *entrega*. Envie o endereço completo com rua, número, bairro e cidade para eu calcular novamente a taxa.";
+    }
+
+    if (/\\b(nao|alterar|mudar|corrigir|trocar)\\b/.test(text)) {
+      return "Sem problema! 😊 O que deseja alterar? Pode escrever, por exemplo: *quero retirar na loja*, *quero entrega* ou diga qual item deseja mudar. Ainda não confirmei o pedido.";
+    }
+
+    return "Seu pedido está aguardando confirmação. 😊 Você pode tocar em *Confirmar pedido* ou escrever a alteração, por exemplo: *vou retirar na loja* ou *quero mudar para entrega*. O pedido ainda não foi confirmado.";
   }
 
   const choice = text.replace(/\s+/g, "").replace(/[^\d]/g, "");
