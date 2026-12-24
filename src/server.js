@@ -281,7 +281,7 @@ function parseOrderText(message, menu = {}) {
 }
 function removeRequestedItems(message, flow, menu) {
   const normalized = normalizeForMatch(message);
-  if (!/\\b(retira|retirar|tira|tirar|remove|remover|exclui|excluir|sem|nao quero)\\b/.test(normalized)) return [];
+  if (!/\b(retira|retirar|tira|tirar|remove|remover|exclui|excluir|sem|nao quero)\b/.test(normalized)) return [];
   const groups = [["flavors","flavors"],["fruits","fruits"],["toppings","extras"],["sauces","sauces"]];
   const removed = [];
   for (const [menuKey, flowKey] of groups) {
@@ -540,7 +540,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
       const closedMessage = isStoreOpen()
         ? "A equipe fará a conferência final do pedido."
         : "Este é um PEDIDO ANTECIPADO. A equipe poderá conferir e organizar a preparação quando a loja abrir, às 19h.";
-      return "PEDIDO CONFIRMADO!\\n\\n" + finalOrderSummary(flow) + "\\n\\n" + closedMessage + "\\n\\nObrigado por pedir na MP Esquina do Açaí! 💜";
+      return "PEDIDO CONFIRMADO!\n\n" + finalOrderSummary(flow) + "\n\n" + closedMessage + "\n\nObrigado por pedir na MP Esquina do Açaí! 💜";
     }
 
     if (text === "editar pedido" || text === "editar") {
@@ -551,9 +551,9 @@ async function generateMaluReply(customerMessage, customerId = "default") {
     const removedItems = removeRequestedItems(customerMessage, flow, availableMenu);
     if (removedItems.length) {
       customerFlows.set(customerId, flow);
-      return "Prontinho! 💜 Retirei do pedido: " + removedItems.join(", ") + ".\\n\\n" +
+      return "Prontinho! 💜 Retirei do pedido: " + removedItems.join(", ") + ".\n\n" +
         finalOrderSummary(flow) +
-        "\\n\\nSe estiver tudo certo, toque em *Confirmar pedido*. Se quiser retirar ou acrescentar mais alguma coisa, é só escrever. 💜\\n[[MALU_CONFIRM_BUTTON]]";
+        "\n\nSe estiver tudo certo, toque em *Confirmar pedido*. Se quiser retirar ou acrescentar mais alguma coisa, é só escrever. 💜\n[[MALU_CONFIRM_BUTTON]]";
     }
 
     // Acrescenta os novos itens ao pedido atual, sem apagar o que já foi escolhido.
