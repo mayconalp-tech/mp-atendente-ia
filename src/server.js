@@ -271,13 +271,29 @@ function closedStoreNotice() {
 function parseOrderText(message, menu = {}) {
   const normalized=normalizeForMatch(message), result={fruits:[],extras:[],sauces:[],flavors:[],size:null};
   const match=(key,target)=>{for(const item of menu[key]||[]) if(normalized.includes(normalizeForMatch(item))&&!result[target].includes(item)) result[target].push(item);};
-  match("flavors","flavors"); match("fruits","fruits"); match("toppings","extras"); match("sauces","sauces");
+  match("flavors","flavors"); match("fruits","fruits"); match("sauces","sauces");
+  // Sinônimos: a Malú registra o nome oficial que já existe no cardápio.
+  const toppingAliases=[
+    ["leite em po","leite ninho","leite ninho em po"],
+    ["amendoim em po","amendoim e farinha"],
+    ["amendoim xerem","amendoim quebradinho","xerem","amendoim quebrado"],
+    ["m&m","mm"],
+    ["chocoball","chocobol"]
+  ];
+  for(const item of menu.toppings||[]){
+    const itemName=normalizeForMatch(item);
+    const aliases=toppingAliases.find(group=>group.includes(itemName));
+    const matched=normalized.includes(itemName)||(aliases&&aliases.some(alias=>normalized.includes(alias)));
+    if(matched&&!result.extras.includes(item)) result.extras.push(item);
+  }
   const sizes=[{re:/\b400\s*ml\b/,value:"400 ml — R$ 12"},{re:/\bh1\b/,value:"H1 — R$ 15"},{re:/\bh2\s*m\b/,value:"H2 M — R$ 21"},{re:/\bh2\s*g\b/,value:"H2 G — R$ 27"}];
   for(const item of sizes) if(item.re.test(normalized)) result.size=item.value;
-  const aliases=[["leite em po","extras","Leite em pó"],["pacoca","extras","Paçoca"],["banana","fruits","Banana"],["manga","fruits","Manga"],["morango","fruits","Morango"],["kiwi","fruits","Kiwi"],["uva","fruits","Uva"],["abacaxi","fruits","Abacaxi"],["chocolate","sauces","Chocolate"],["calda de morango","sauces","Morango"],["leite condensado","sauces","Leite condensado"],["nutella","sauces","Nutella"],["granola","extras","Granola"],["amendoim","extras","Amendoim"]];
-  for(const [word,key,name] of aliases){const target=key==="fruits"?result.fruits:key==="extras"?result.extras:result.sauces;if(normalized.includes(word)&&!target.some(x=>normalizeForMatch(x)===normalizeForMatch(name)))target.push(name);}
   if(normalized.includes("calda de morango")) result.fruits=result.fruits.filter(x=>normalizeForMatch(x)!=="morango");
   return result;
+}
+function requestedUnavailableTopping(message, parsed) {
+  const text=normalizeForMatch(message);
+  return /\b(acompanhamento|acompanhamentos)\b/.test(text) && !(parsed.extras||[]).length;
 }
 function removeRequestedItems(message, flow, menu) {
   const normalized = normalizeForMatch(message);
@@ -571,6 +587,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
         "\n\nSe estiver tudo certo, toque em *Confirmar pedido*. Se faltar algo, escreva aqui ou toque em *Editar pedido*. 💜\n[[MALU_CONFIRM_BUTTON]]";
     }
 
+    if (requestedUnavailableTopping(customerMessage, additions)) return "Desculpa! 😊 Esse acompanhamento não temos no nosso cardápio. 💜\n\nOs acompanhamentos disponíveis são: " + availableMenu.toppings.join(", ") + ".";
     if (!hasChanges && looksLikeItemRequest(customerMessage)) return menuAvailabilityText(availableMenu);
 
     // Permite mudar de entrega para retirada antes de confirmar.
@@ -603,6 +620,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
     return "Seu pedido está aguardando confirmação. 😊 Toque em *Editar pedido* para acrescentar ou corrigir itens, ou em *Confirmar pedido* quando estiver tudo certo. O pedido ainda não foi confirmado.";
   }
 
+  if (requestedUnavailableTopping(customerMessage, parsed)) return "Desculpa! 😊 Esse acompanhamento não temos no nosso cardápio. 💜\n\nOs acompanhamentos disponíveis são: " + availableMenu.toppings.join(", ") + ".";
   if (!hasIngredients && !parsed.size && looksLikeItemRequest(customerMessage)) return menuAvailabilityText(availableMenu);
 
   const choice = text.replace(/\s+/g, "").replace(/[^\d]/g, "");
