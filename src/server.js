@@ -405,25 +405,26 @@ async function generateMaluReply(customerMessage, customerId = "default") {
     return "📲 Faça seu pedido diretamente pelo cardápio digital:\n" + DIGITAL_MENU_URL + "\n\nSe preferir, continuo seu atendimento por aqui! 😊";
   }
 
-  // Aceita o pedido inteiro em uma única mensagem, mesmo fora da sequência de perguntas.
-  if (hasIngredients || parsed.size) {
+  // Aceita pedidos completos ou enviados em várias mensagens, sempre acumulando os itens.
+  // Na revisão final, deixa o tratamento específico de edição preservar pagamento e entrega.
+  if ((hasIngredients || parsed.size) && flow?.step !== "final_confirm") {
     const next = flow || {};
     if (parsed.size) next.size = parsed.size;
-    if (hasIngredients) {
-      next.fruits = parsed.fruits;
-      next.extras = parsed.extras;
-      next.sauces = parsed.sauces;
-      if (parsed.flavors.length) next.flavors = parsed.flavors.slice(0, 2);
-    }
+    const mergeItems = (current, incoming) => [...new Set([...(current || []), ...(incoming || [])])];
+    next.fruits = mergeItems(next.fruits, parsed.fruits);
+    next.extras = mergeItems(next.extras, parsed.extras);
+    next.sauces = mergeItems(next.sauces, parsed.sauces);
+    next.flavors = mergeItems(next.flavors, parsed.flavors).slice(0, 2);
     next.step = !next.size ? "size" : (!next.flavors?.length ? "flavor" : "confirm");
     customerFlows.set(customerId, next);
     if (!next.size) {
-      return "Entendi suas escolhas! 💜 Só falta escolher o tamanho do açaí:\n1️⃣ 400 ml — R$ 12\n2️⃣ H1 — R$ 15\n3️⃣ H2 M — R$ 21\n4️⃣ H2 G — R$ 27\n\nResponda de 1 a 4.\n\n" + orderSummary(next);
+      return "Estou juntando tudo que você está enviando. 💜 Até agora anotei:\n\n" + orderSummary(next) +
+        "\n\nSó falta escolher o tamanho:\n1️⃣ 400 ml — R$ 12\n2️⃣ H1 — R$ 15\n3️⃣ H2 M — R$ 21\n4️⃣ H2 G — R$ 27\nResponda de 1 a 4.";
     }
     if (!next.flavors?.length) {
-      return "Tamanho anotado! 💜 Para continuar, escolha o sabor do seu açaí.\n\n" + flavorMenuText(availableFlavors) + "\n\nVocê também pode escolher pelo cardápio digital: " + DIGITAL_MENU_URL;
+      return "Anotei os itens que você enviou! 💜 Para continuar, escolha pelo menos um sabor.\n\n" + flavorMenuText(availableFlavors) + "\n\n" + orderSummary(next);
     }
-    return orderSummary(next);
+    return "Anotei e juntei essa parte ao que você já tinha enviado. 💜\n\n" + orderSummary(next);
   }
 
   if (flow?.step === "flavor") {
