@@ -272,7 +272,7 @@ function parseOrderText(message, menu = {}) {
   const normalized=normalizeForMatch(message), result={fruits:[],extras:[],sauces:[],flavors:[],size:null};
   const match=(key,target)=>{for(const item of menu[key]||[]) if(normalized.includes(normalizeForMatch(item))&&!result[target].includes(item)) result[target].push(item);};
   match("flavors","flavors"); match("fruits","fruits"); match("toppings","extras"); match("sauces","sauces");
-  const sizes=[{re:/\\b400\\s*ml\\b/,value:"400 ml — R$ 12"},{re:/\\bh1\\b/,value:"H1 — R$ 15"},{re:/\\bh2\\s*m\\b/,value:"H2 M — R$ 21"},{re:/\\bh2\\s*g\\b/,value:"H2 G — R$ 27"}];
+  const sizes=[{re:/\b400\\s*ml\b/,value:"400 ml — R$ 12"},{re:/\bh1\b/,value:"H1 — R$ 15"},{re:/\bh2\\s*m\b/,value:"H2 M — R$ 21"},{re:/\bh2\\s*g\b/,value:"H2 G — R$ 27"}];
   for(const item of sizes) if(item.re.test(normalized)) result.size=item.value;
   const aliases=[["leite em po","extras","Leite em pó"],["pacoca","extras","Paçoca"],["banana","fruits","Banana"],["manga","fruits","Manga"],["morango","fruits","Morango"],["kiwi","fruits","Kiwi"],["uva","fruits","Uva"],["abacaxi","fruits","Abacaxi"],["chocolate","sauces","Chocolate"],["calda de morango","sauces","Morango"],["leite condensado","sauces","Leite condensado"],["nutella","sauces","Nutella"],["granola","extras","Granola"],["amendoim","extras","Amendoim"]];
   for(const [word,key,name] of aliases){const target=key==="fruits"?result.fruits:key==="extras"?result.extras:result.sauces;if(normalized.includes(word)&&!target.some(x=>normalizeForMatch(x)===normalizeForMatch(name)))target.push(name);}
@@ -280,10 +280,10 @@ function parseOrderText(message, menu = {}) {
   return result;
 }
 function menuAvailabilityText(menu) {
-  const show=items=>(items||[]).map((x,i)=>(i+1)+". "+x).join("\\n")||"Consulte a equipe.";
-  return "Não consegui identificar esse item no cardápio. 😊 Aqui estão as opções disponíveis:\\n\\n*ACOMPANHAMENTOS:*\\n"+show(menu.toppings)+"\\n\\n*FRUTAS:*\\n"+show(menu.fruits)+"\\n\\n*CALDAS:*\\n"+show(menu.sauces)+"\\n\\n*TAMANHOS:*\\n"+show(menu.sizes)+"\\n\\nEscolha uma opção pelo nome e eu atualizo seu pedido sem apagar os outros itens. 💜";
+  const show=items=>(items||[]).map((x,i)=>(i+1)+". "+x).join("\n")||"Consulte a equipe.";
+  return "Não consegui identificar esse item no cardápio. 😊 Aqui estão as opções disponíveis:\n\n*ACOMPANHAMENTOS:*\n"+show(menu.toppings)+"\n\n*FRUTAS:*\n"+show(menu.fruits)+"\n\n*CALDAS:*\n"+show(menu.sauces)+"\n\n*TAMANHOS:*\n"+show(menu.sizes)+"\n\nEscolha uma opção pelo nome e eu atualizo seu pedido sem apagar os outros itens. 💜";
 }
-function looksLikeItemRequest(message){return /\\b(acompanhamento|acompanhamentos|fruta|frutas|calda|caldas|tamanho|tamanhos|quero|coloca|colocar|adiciona|adicionar|acrescenta|acrescentar|faltou|mais)\\b/.test(normalizeForMatch(message));}
+function looksLikeItemRequest(message){return /\b(acompanhamento|acompanhamentos|fruta|frutas|calda|caldas|tamanho|tamanhos|quero|coloca|colocar|adiciona|adicionar|acrescenta|acrescentar|faltou|mais)\b/.test(normalizeForMatch(message));}
 
 function finalOrderSummary(flow) {
   const size = flow.size || "Tamanho não informado";
