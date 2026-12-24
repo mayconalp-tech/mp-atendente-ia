@@ -86,6 +86,22 @@ function generateMaluReply(customerMessage) {
     .toLowerCase()
     .trim();
 
+  const choice = text.replace(/[\\uFE0F\\u20E3]/g, "").trim();
+
+  // Reconhece as opções numéricas do menu inicial, inclusive os emojis de número.
+  if (/^(?:opcao\\s*)?1$/.test(choice)) {
+    return "📋 Cardápio da MP Esquina do Açaí:\\n🥤 400 ml: R$ 12\\n🥤 H1: R$ 15\\n🥤 H2 M: R$ 21\\n🥤 H2 G: R$ 27\\n\\nQual tamanho você gostaria de pedir? 😊";
+  }
+  if (/^(?:opcao\\s*)?2$/.test(choice)) {
+    return "😊 Sobre os adicionais: a disponibilidade de acompanhamentos, caldas e paçoca pode variar. Diga qual tamanho de açaí deseja e nossa equipe poderá confirmar as opções disponíveis.";
+  }
+  if (/^(?:opcao\\s*)?3$/.test(choice)) {
+    return "🕖 Nosso horário de atendimento é das 19h às 23h45. Será um prazer atender você! 😊";
+  }
+  if (/^(?:opcao\\s*)?4$/.test(choice)) {
+    return "Vamos montar seu pedido! 😊 Primeiro, escolha o tamanho: 400 ml (R$ 12), H1 (R$ 15), H2 M (R$ 21) ou H2 G (R$ 27).";
+  }
+
   const has = (...terms) => terms.some(term => text.includes(term));
 
   if (has("humano", "atendente", "pessoa", "falar com alguem", "equipe")) {
