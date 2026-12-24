@@ -144,6 +144,25 @@ async function transcribeWhatsAppAudio(mediaId, mimeType = "audio/ogg") {
 const customerFlows = new Map();
 const DIGITAL_MENU_URL = "https://mayconalp-tech.github.io/mp-esquina-do-acai/";
 
+function isStoreOpen() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "America/Recife",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(new Date());
+  const hour = Number(parts.find(part => part.type === "hour")?.value || 0);
+  const minute = Number(parts.find(part => part.type === "minute")?.value || 0);
+  const currentMinutes = hour * 60 + minute;
+  return currentMinutes >= 19 * 60 && currentMinutes <= 23 * 60 + 45;
+}
+
+function closedStoreNotice() {
+  return isStoreOpen() ? "" :
+    "🌙 *Estamos fora do horário de atendimento (19h às 23h45).* Você pode deixar seu pedido antecipado por aqui. A equipe vai recebê-lo e conferir para preparar assim que a loja abrir às 19h. 💜\n\n";
+}
+
+
 function parseOrderText(message) {
   const raw = message.trim();
   const normalized = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -207,12 +226,14 @@ function finalOrderSummary(flow) {
 }
 
 function orderSummary(flow) {
-  return "🧾 CONFIRME SEU PEDIDO:\n" +
+  return closedStoreNotice() + "🧾 *CONFIRA SEU PEDIDO:*\n" +
     "• Tamanho: " + (flow.size || "Ainda não escolhido") + "\n" +
     "• Frutas: " + (flow.fruits?.join(", ") || "Nenhuma informada") + "\n" +
-    "• Acompanhamentos/adicionais: " + (flow.extras?.join(", ") || "Nenhum informado") + "\n" +
+    "• Acompanhamentos: " + (flow.extras?.join(", ") || "Nenhum informado") + "\n" +
     "• Caldas: " + (flow.sauces?.join(", ") || "Nenhuma informada") + "\n\n" +
-    "Está tudo certinho? Responda SIM para confirmar ou escreva o que deseja alterar. 😊";
+    "Está tudo certinho?\nResponda *SIM* para confirmar ou *NÃO* para me dizer o que deseja alterar.\n\n" +
+    "Se preferir, faça seu pedido pelo *cardápio digital*:\n" + DIGITAL_MENU_URL + "\n\n" +
+    "😊";
 }
 
 function generateMaluReply(customerMessage, customerId = "default") {
@@ -248,7 +269,10 @@ function generateMaluReply(customerMessage, customerId = "default") {
     if (["sim", "confirmo", "esta certo", "tudo certo", "isso"].some(v => text === v || text.includes(v))) {
       flow.step = "payment";
       customerFlows.set(customerId, flow);
-      return "Pedido conferido! 💜 Como deseja pagar?\n1️⃣ Pix\n2️⃣ Dinheiro\n\nA confirmação final de disponibilidade e valor será feita pela equipe.";
+      return "Pedido conferido! 💜 Como deseja pagar?\n1️⃣ Pix\n2️⃣ Dinheiro\n3️⃣ Cartão\n\nResponda com 1, 2 ou 3. A equipe fará a conferência final do pedido.";
+    }
+    if (["nao", "não", "cancela", "cancelar"].includes(text)) {
+      return "Sem problema! 😊 Você pode escrever o que deseja alterar no pedido ou escolher o cardápio digital:\n" + DIGITAL_MENU_URL;
     }
     const revised = parseOrderText(customerMessage);
     if (revised.size) flow.size = revised.size;
@@ -267,19 +291,25 @@ function generateMaluReply(customerMessage, customerId = "default") {
     return orderSummary(flow);
   }
   if (flow?.step === "payment") {
-    if (number === "1" || number === "2") {
-      flow.payment = number === "1" ? "Pix" : "Dinheiro";
+    if (number === "1" || number === "2" || number === "3") {
+      flow.payment = number === "1" ? "Pix" : number === "2" ? "Dinheiro" : "Cartão";
       flow.step = "delivery";
       customerFlows.set(customerId, flow);
-      return "Você prefere entrega ou retirada na loja? Escreva sua opção.";
+      return "Como deseja receber?\n1️⃣ Retirada no balcão\n2️⃣ Entrega\n\nResponda 1 ou 2.";
     }
-    return "Escolha 1 para Pix ou 2 para dinheiro.";
+    return "Escolha uma opção de pagamento:\n1️⃣ Pix\n2️⃣ Dinheiro\n3️⃣ Cartão.";
   }
   if (flow?.step === "delivery") {
-    flow.receiving = customerMessage.trim();
+    if (number !== "1" && number !== "2") {
+      return "Escolha como deseja receber:\n1️⃣ Retirada no balcão\n2️⃣ Entrega.";
+    }
+    flow.receiving = number === "1" ? "Retirada no balcão" : "Entrega";
     flow.step = "final_confirm";
     customerFlows.set(customerId, flow);
-    return finalOrderSummary(flow) + "\n\nSe estiver tudo correto, toque no botão abaixo para confirmar seu pedido. 💜\n[[MALU_CONFIRM_BUTTON]]";
+    return finalOrderSummary(flow) + "\n\n" +
+      (isStoreOpen()
+        ? "Se estiver tudo correto, toque no botão abaixo para confirmar seu pedido. 💜\n[[MALU_CONFIRM_BUTTON]]"
+        : "Este é um pedido antecipado. A equipe vai conferir e organizar para preparar assim que a loja abrir às 19h. Se estiver tudo correto, toque no botão abaixo para confirmar. 💜\n[[MALU_CONFIRM_BUTTON]]");
   }
 
   if (flow?.step === "final_confirm") {
