@@ -191,8 +191,8 @@ function normalizeForMatch(value) {
 }
 
 function flavorMenuText(flavors) {
-  return "SABORES DISPONÍVEIS:\\n" + flavors.map((flavor, index) => (index + 1) + "️⃣ " + flavor).join("\\n") +
-    "\\n\\nEscolha pelo menos 1 sabor. Você pode escolher até 2 sabores.";
+  return "SABORES DISPONÍVEIS:\n" + flavors.map((flavor, index) => (index + 1) + "️⃣ " + flavor).join("\n") +
+    "\n\nEscolha pelo menos 1 sabor. Você pode escolher até 2 sabores.";
 }
 
 async function geocodeAddress(address) {
@@ -425,8 +425,8 @@ async function generateMaluReply(customerMessage, customerId = "default") {
   if (flow?.step === "flavor") {
     const selected = parsed.flavors;
     if (!selected.length) {
-      return "Ainda falta escolher pelo menos um sabor. 💜\\n\\n" + flavorMenuText(availableFlavors) +
-        "\\n\\nDigite o nome de 1 ou 2 sabores, ou escolha pelo cardápio digital: " + DIGITAL_MENU_URL;
+      return "Ainda falta escolher pelo menos um sabor. 💜\n\n" + flavorMenuText(availableFlavors) +
+        "\n\nDigite o nome de 1 ou 2 sabores, ou escolha pelo cardápio digital: " + DIGITAL_MENU_URL;
     }
     flow.flavors = selected.slice(0, 2);
     flow.step = "confirm";
@@ -452,7 +452,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
     if (!flow.flavors?.length) {
       flow.step = "flavor";
       customerFlows.set(customerId, flow);
-      return "Antes de confirmar, preciso que escolha pelo menos um sabor.\\n\\n" + flavorMenuText(availableFlavors);
+      return "Antes de confirmar, preciso que escolha pelo menos um sabor.\n\n" + flavorMenuText(availableFlavors);
     }
     customerFlows.set(customerId, flow);
     return orderSummary(flow);
@@ -464,8 +464,8 @@ async function generateMaluReply(customerMessage, customerId = "default") {
     flow.step = flow.flavors?.length ? "confirm" : "flavor";
     customerFlows.set(customerId, flow);
     if (!flow.flavors?.length) {
-      return "Tamanho escolhido! 💜 Agora é obrigatório escolher o sabor.\\n\\n" +
-        flavorMenuText(availableFlavors) + "\\n\\nVocê pode escolher até 2 sabores.";
+      return "Tamanho escolhido! 💜 Agora é obrigatório escolher o sabor.\n\n" +
+        flavorMenuText(availableFlavors) + "\n\nVocê pode escolher até 2 sabores.";
     }
     return orderSummary(flow);
   }
@@ -479,14 +479,14 @@ async function generateMaluReply(customerMessage, customerId = "default") {
         try {
           const settings = await getDeliverySettings();
           pixMessage = settings.pixKey
-            ? "CHAVE PIX DA LOJA: " + settings.pixKey + "\\nFaça o pagamento depois de conferir o total final. A equipe confirmará o recebimento na conta.\\n\\n"
-            : "A chave Pix da loja ainda não está cadastrada nas configurações. Confirme a chave com a equipe antes de pagar.\\n\\n";
+            ? "CHAVE PIX DA LOJA: " + settings.pixKey + "\nFaça o pagamento depois de conferir o total final. A equipe confirmará o recebimento na conta.\n\n"
+            : "A chave Pix da loja ainda não está cadastrada nas configurações. Confirme a chave com a equipe antes de pagar.\n\n";
         } catch (error) {
           console.error("Não foi possível carregar a chave Pix:", error.message);
-          pixMessage = "Não consegui carregar a chave Pix agora. Confirme a chave com a equipe antes de pagar.\\n\\n";
+          pixMessage = "Não consegui carregar a chave Pix agora. Confirme a chave com a equipe antes de pagar.\n\n";
         }
       }
-      return pixMessage + "Como deseja receber?\\n1️⃣ Retirada no balcão\\n2️⃣ Entrega\\n\\nResponda 1 ou 2.";
+      return pixMessage + "Como deseja receber?\n1️⃣ Retirada no balcão\n2️⃣ Entrega\n\nResponda 1 ou 2.";
     }
     return "Escolha uma opção de pagamento:\n1️⃣ Pix\n2️⃣ Dinheiro\n3️⃣ Cartão.";
   }
@@ -537,7 +537,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
       const closedMessage = isStoreOpen()
         ? "A equipe fará a conferência final do pedido."
         : "Este é um PEDIDO ANTECIPADO. Ele ficará registrado para a equipe conferir e organizar a preparação quando a loja abrir, às 19h.";
-      return "PEDIDO CONFIRMADO!\\n\\n" + receipt + "\\n\\n" + closedMessage + "\\n\\nPARA IMPRIMIR: toque neste link no celular com o MP Impressão instalado:\\n" + printLink + "\\n\\nObrigado por pedir na MP Esquina do Açaí! 💜";
+      return "PEDIDO CONFIRMADO!\n\n" + receipt + "\n\n" + closedMessage + "\n\nPARA IMPRIMIR: toque neste link no celular com o MP Impressão instalado:\n" + printLink + "\n\nObrigado por pedir na MP Esquina do Açaí! 💜";
     }
 
     // Permite mudar de entrega para retirada antes de confirmar.
