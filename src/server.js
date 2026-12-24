@@ -174,18 +174,18 @@ async function getDeliverySettings() {
 
 async function getMenuOptions() {
   if (menuOptionsCache && Date.now() - menuOptionsCachedAt < 60000) return menuOptionsCache;
-  const response = await fetch(MP_SUPABASE_URL + "/rest/v1/store_settings?id=eq.1&select=data", {
-    headers: { apikey: MP_SUPABASE_KEY, Authorization: "Bearer " + MP_SUPABASE_KEY }
-  });
-  if (!response.ok) throw new Error("Não consegui carregar o cardápio da loja.");
-  const rows = await response.json();
-  const configured = rows?.[0]?.data?.data?.flavors;
-  const defaults = ["Açaí", "Cupuaçu", "Ninho com Nutella", "Chocomenta", "Sensação", "Morango com Ninho", "Mousse de Limão", "Graviola", "Delícia de Abacaxi", "Kinder Joe", "Chocolate Belga", "Ovomaltine", "Nutella Trufada"];
-  menuOptionsCache = Array.isArray(configured) && configured.length
-    ? configured.map(item => typeof item === "string" ? item : item?.name).filter(Boolean)
-    : defaults;
-  menuOptionsCachedAt = Date.now();
-  return menuOptionsCache;
+  const response = await fetch(MP_SUPABASE_URL + "/rest/v1/store_settings?id=eq.1&select=data", {headers:{apikey:MP_SUPABASE_KEY,Authorization:"Bearer "+MP_SUPABASE_KEY}});
+  if (!response.ok) throw new Error("Não consegui carregar o cardápio.");
+  const rows = await response.json(), configured = rows?.[0]?.data?.data || {};
+  const defaults = {
+    flavors:["Açaí","Cupuaçu","Ninho com Nutella","Chocomenta","Sensação","Morango com Ninho","Mousse de Limão","Graviola","Delícia de Abacaxi","Kinder Joe","Chocolate Belga","Ovomaltine","Nutella Trufada"],
+    toppings:["Leite em pó","Granola","Paçoca","Amendoim","Confete","Gotas de chocolate","Leite condensado em pó"],
+    fruits:["Banana","Morango","Kiwi","Uva"], sauces:["Chocolate","Morango","Leite condensado","Nutella"],
+    sizes:["400 ml — R$ 12","H1 — R$ 15","H2 M — R$ 21","H2 G — R$ 27"]
+  };
+  const list = key => Array.isArray(configured[key]) && configured[key].length ? configured[key].map(x=>typeof x==="string"?x:x?.name||x?.id).filter(Boolean) : defaults[key];
+  menuOptionsCache={flavors:list("flavors"),toppings:list("toppings"),fruits:list("fruits"),sauces:list("sauces"),sizes:list("sizes")};
+  menuOptionsCachedAt=Date.now(); return menuOptionsCache;
 }
 
 function normalizeForMatch(value) {
@@ -268,39 +268,22 @@ function closedStoreNotice() {
 }
 
 
-function parseOrderText(message, availableFlavors = []) {
-  const raw = message.trim();
-  const normalized = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const result = { fruits: [], extras: [], sauces: [], flavors: [], size: null };
-  for (const flavor of availableFlavors) {
-    const key = normalizeForMatch(flavor);
-    if (key && normalized.includes(key) && !result.flavors.includes(flavor)) result.flavors.push(flavor);
-  }
-  const sizePatterns = [
-    { re: /\b400\s*ml\b/, value: "400 ml — R$ 12" },
-    { re: /\bh1\b/, value: "H1 — R$ 15" },
-    { re: /\bh2\s*m\b/, value: "H2 M — R$ 21" },
-    { re: /\bh2\s*g\b/, value: "H2 G — R$ 27" }
-  ];
-  for (const item of sizePatterns) if (item.re.test(normalized)) result.size = item.value;
-
-  const sauceWords = ["calda de morango", "morango", "leite condensado", "chocolate"];
-  const fruitWords = ["banana", "manga", "morango", "kiwi", "uva", "abacaxi", "maca"];
-  const extraWords = ["granola", "amendoim", "leite em po", "leite", "pacoca", "confete", "jujuba", "castanha"];
-
-  for (const word of fruitWords) {
-    if (normalized.includes(word) && !result.fruits.includes(word)) result.fruits.push(word);
-  }
-  for (const word of extraWords) {
-    if (normalized.includes(word) && !result.extras.includes(word)) result.extras.push(word);
-  }
-  for (const word of sauceWords) {
-    if (normalized.includes(word) && !result.sauces.includes(word)) result.sauces.push(word);
-  }
-  // Morango pode ser fruta ou calda; quando aparece como "calda de morango", fica só em caldas.
-  if (normalized.includes("calda de morango")) result.fruits = result.fruits.filter(x => x !== "morango");
+function parseOrderText(message, menu = {}) {
+  const normalized=normalizeForMatch(message), result={fruits:[],extras:[],sauces:[],flavors:[],size:null};
+  const match=(key,target)=>{for(const item of menu[key]||[]) if(normalized.includes(normalizeForMatch(item))&&!result[target].includes(item)) result[target].push(item);};
+  match("flavors","flavors"); match("fruits","fruits"); match("toppings","extras"); match("sauces","sauces");
+  const sizes=[{re:/\\b400\\s*ml\\b/,value:"400 ml — R$ 12"},{re:/\\bh1\\b/,value:"H1 — R$ 15"},{re:/\\bh2\\s*m\\b/,value:"H2 M — R$ 21"},{re:/\\bh2\\s*g\\b/,value:"H2 G — R$ 27"}];
+  for(const item of sizes) if(item.re.test(normalized)) result.size=item.value;
+  const aliases=[["leite em po","extras","Leite em pó"],["pacoca","extras","Paçoca"],["banana","fruits","Banana"],["manga","fruits","Manga"],["morango","fruits","Morango"],["kiwi","fruits","Kiwi"],["uva","fruits","Uva"],["abacaxi","fruits","Abacaxi"],["chocolate","sauces","Chocolate"],["calda de morango","sauces","Morango"],["leite condensado","sauces","Leite condensado"],["nutella","sauces","Nutella"],["granola","extras","Granola"],["amendoim","extras","Amendoim"]];
+  for(const [word,key,name] of aliases){const target=key==="fruits"?result.fruits:key==="extras"?result.extras:result.sauces;if(normalized.includes(word)&&!target.some(x=>normalizeForMatch(x)===normalizeForMatch(name)))target.push(name);}
+  if(normalized.includes("calda de morango")) result.fruits=result.fruits.filter(x=>normalizeForMatch(x)!=="morango");
   return result;
 }
+function menuAvailabilityText(menu) {
+  const show=items=>(items||[]).map((x,i)=>(i+1)+". "+x).join("\\n")||"Consulte a equipe.";
+  return "Não consegui identificar esse item no cardápio. 😊 Aqui estão as opções disponíveis:\\n\\n*ACOMPANHAMENTOS:*\\n"+show(menu.toppings)+"\\n\\n*FRUTAS:*\\n"+show(menu.fruits)+"\\n\\n*CALDAS:*\\n"+show(menu.sauces)+"\\n\\n*TAMANHOS:*\\n"+show(menu.sizes)+"\\n\\nEscolha uma opção pelo nome e eu atualizo seu pedido sem apagar os outros itens. 💜";
+}
+function looksLikeItemRequest(message){return /\\b(acompanhamento|acompanhamentos|fruta|frutas|calda|caldas|tamanho|tamanhos|quero|coloca|colocar|adiciona|adicionar|acrescenta|acrescentar|faltou|mais)\\b/.test(normalizeForMatch(message));}
 
 function finalOrderSummary(flow) {
   const size = flow.size || "Tamanho não informado";
@@ -390,14 +373,11 @@ async function generateMaluReply(customerMessage, customerId = "default") {
   const text = customerMessage.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const flow = customerFlows.get(customerId);
   const number = text.replace(/[^\d]/g, "");
-  let availableFlavors;
-  try {
-    availableFlavors = await getMenuOptions();
-  } catch (error) {
-    console.error("Falha ao carregar sabores do cardápio:", error.message);
-    availableFlavors = ["Açaí", "Cupuaçu", "Ninho com Nutella", "Chocomenta", "Sensação", "Morango com Ninho", "Mousse de Limão", "Graviola", "Delícia de Abacaxi", "Kinder Joe", "Chocolate Belga", "Ovomaltine", "Nutella Trufada"];
-  }
-  const parsed = parseOrderText(customerMessage, availableFlavors);
+  let availableMenu;
+  try { availableMenu=await getMenuOptions(); }
+  catch(error){console.error("Falha ao carregar cardápio:",error.message);availableMenu={flavors:["Açaí","Cupuaçu","Ninho com Nutella","Chocomenta","Sensação","Morango com Ninho","Mousse de Limão","Graviola","Delícia de Abacaxi","Kinder Joe","Chocolate Belga","Ovomaltine","Nutella Trufada"],toppings:["Leite em pó","Granola","Paçoca","Amendoim","Confete","Gotas de chocolate","Leite condensado em pó"],fruits:["Banana","Morango","Kiwi","Uva"],sauces:["Chocolate","Morango","Leite condensado","Nutella"],sizes:["400 ml — R$ 12","H1 — R$ 15","H2 M — R$ 21","H2 G — R$ 27"]};}
+  const availableFlavors=availableMenu.flavors;
+  const parsed=parseOrderText(customerMessage,availableMenu);
   const hasIngredients = parsed.fruits.length || parsed.extras.length || parsed.sauces.length || parsed.flavors.length;
 
   if (text.includes("cardapio digital") || text.includes("link do cardapio") || text === "digital") {
@@ -448,7 +428,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
     if (["nao", "não", "cancela", "cancelar"].includes(text)) {
       return "Sem problema! 😊 Você pode escrever o que deseja alterar no pedido ou escolher o cardápio digital:\n" + DIGITAL_MENU_URL;
     }
-    const revised = parseOrderText(customerMessage, availableFlavors);
+    const revised = parseOrderText(customerMessage, availableMenu);
     if (revised.size) flow.size = revised.size;
     if (revised.flavors.length) flow.flavors = revised.flavors.slice(0, 2);
     if (revised.fruits.length) flow.fruits = revised.fruits;
@@ -550,7 +530,7 @@ async function generateMaluReply(customerMessage, customerId = "default") {
     }
 
     // Acrescenta os novos itens ao pedido atual, sem apagar o que já foi escolhido.
-    const additions = parseOrderText(customerMessage, availableFlavors);
+    const additions = parseOrderText(customerMessage, availableMenu);
     const hasChanges = Boolean(additions.size || additions.flavors.length || additions.fruits.length || additions.extras.length || additions.sauces.length);
     if (hasChanges) {
       if (additions.size) flow.size = additions.size;
@@ -563,6 +543,8 @@ async function generateMaluReply(customerMessage, customerId = "default") {
         finalOrderSummary(flow) +
         "\n\nSe estiver tudo certo, toque em *Confirmar pedido*. Se faltar algo, escreva aqui ou toque em *Editar pedido*. 💜\n[[MALU_CONFIRM_BUTTON]]";
     }
+
+    if (!hasChanges && looksLikeItemRequest(customerMessage)) return menuAvailabilityText(availableMenu);
 
     // Permite mudar de entrega para retirada antes de confirmar.
     if (/\b(retirar|retirada|buscar|busco|pegar|balcao|loja)\b/.test(text)) {
@@ -593,6 +575,8 @@ async function generateMaluReply(customerMessage, customerId = "default") {
 
     return "Seu pedido está aguardando confirmação. 😊 Toque em *Editar pedido* para acrescentar ou corrigir itens, ou em *Confirmar pedido* quando estiver tudo certo. O pedido ainda não foi confirmado.";
   }
+
+  if (!hasIngredients && !parsed.size && looksLikeItemRequest(customerMessage)) return menuAvailabilityText(availableMenu);
 
   const choice = text.replace(/\s+/g, "").replace(/[^\d]/g, "");
   if (choice === "1") {
