@@ -279,6 +279,26 @@ function parseOrderText(message, menu = {}) {
   if(normalized.includes("calda de morango")) result.fruits=result.fruits.filter(x=>normalizeForMatch(x)!=="morango");
   return result;
 }
+function removeRequestedItems(message, flow, menu) {
+  const normalized = normalizeForMatch(message);
+  if (!/\\b(retira|retirar|tira|tirar|remove|remover|exclui|excluir|sem|nao quero)\\b/.test(normalized)) return [];
+  const groups = [["flavors","flavors"],["fruits","fruits"],["toppings","extras"],["sauces","sauces"]];
+  const removed = [];
+  for (const [menuKey, flowKey] of groups) {
+    const current = flow[flowKey] || [];
+    const candidates = [...new Set([...current, ...(menu[menuKey] || [])])];
+    const matches = candidates.filter(item => {
+      const name = normalizeForMatch(item);
+      return name && normalized.includes(name) && current.some(existing => normalizeForMatch(existing) === name);
+    });
+    if (matches.length) {
+      flow[flowKey] = current.filter(item => !matches.some(match => normalizeForMatch(match) === normalizeForMatch(item)));
+      removed.push(...matches);
+    }
+  }
+  return removed;
+}
+
 function menuAvailabilityText(menu) {
   const show=items=>(items||[]).map((x,i)=>(i+1)+". "+x).join("\n")||"Consulte a equipe.";
   return "Não consegui identificar esse item no cardápio. 😊 Aqui estão as opções disponíveis:\n\n*ACOMPANHAMENTOS:*\n"+show(menu.toppings)+"\n\n*FRUTAS:*\n"+show(menu.fruits)+"\n\n*CALDAS:*\n"+show(menu.sauces)+"\n\n*TAMANHOS:*\n"+show(menu.sizes)+"\n\nEscolha uma opção pelo nome e eu atualizo seu pedido sem apagar os outros itens. 💜";
@@ -517,16 +537,23 @@ async function generateMaluReply(customerMessage, customerId = "default") {
   if (flow?.step === "final_confirm") {
     if (text === "confirmar pedido") {
       customerFlows.delete(customerId);
-      const receipt = printerOrderSummary(flow, customerId);
-      const printLink = "mpimpressao://print?text=" + encodeURIComponent(receipt);
       const closedMessage = isStoreOpen()
         ? "A equipe fará a conferência final do pedido."
-        : "Este é um PEDIDO ANTECIPADO. Ele ficará registrado para a equipe conferir e organizar a preparação quando a loja abrir, às 19h.";
-      return "PEDIDO CONFIRMADO!\n\n" + receipt + "\n\n" + closedMessage + "\n\nPARA IMPRIMIR: toque neste link no celular com o MP Impressão instalado:\n" + printLink + "\n\nObrigado por pedir na MP Esquina do Açaí! 💜";
+        : "Este é um PEDIDO ANTECIPADO. A equipe poderá conferir e organizar a preparação quando a loja abrir, às 19h.";
+      return "PEDIDO CONFIRMADO!\\n\\n" + finalOrderSummary(flow) + "\\n\\n" + closedMessage + "\\n\\nObrigado por pedir na MP Esquina do Açaí! 💜";
     }
 
     if (text === "editar pedido" || text === "editar") {
       return "Claro! 😊 Seu pedido continua salvo aqui. Diga o que faltou ou o que deseja corrigir, por exemplo: *acrescentar banana e granola*. Não precisa começar novamente. 💜";
+    }
+
+    // Primeiro processa pedidos explícitos para retirar itens.
+    const removedItems = removeRequestedItems(customerMessage, flow, availableMenu);
+    if (removedItems.length) {
+      customerFlows.set(customerId, flow);
+      return "Prontinho! 💜 Retirei do pedido: " + removedItems.join(", ") + ".\\n\\n" +
+        finalOrderSummary(flow) +
+        "\\n\\nSe estiver tudo certo, toque em *Confirmar pedido*. Se quiser retirar ou acrescentar mais alguma coisa, é só escrever. 💜\\n[[MALU_CONFIRM_BUTTON]]";
     }
 
     // Acrescenta os novos itens ao pedido atual, sem apagar o que já foi escolhido.
