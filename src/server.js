@@ -84,6 +84,13 @@ app.post("/webhook", async (req, res) => {
           } else {
             answer = "No momento consigo entender mensagens de texto e áudio. Envie uma mensagem escrita ou um áudio de voz. 😊";
           }
+          // Fora do horário, avisa cada contato uma vez por período fechado.
+          if (isStoreOpen()) {
+            closedNoticeSent.delete(message.from);
+          } else if (!closedNoticeSent.has(message.from)) {
+            answer = closedStoreNotice() + answer;
+            closedNoticeSent.add(message.from);
+          }
           await sendWhatsAppText(message.from, answer);
         }
       }
@@ -144,6 +151,7 @@ async function transcribeWhatsAppAudio(mediaId, mimeType = "audio/ogg") {
 }
 
 const customerFlows = new Map();
+const closedNoticeSent = new Set();
 const DIGITAL_MENU_URL = "https://mayconalp-tech.github.io/mp-esquina-do-acai/";
 const MP_SUPABASE_URL = "https://lgsixztftreaxhydtnas.supabase.co";
 const MP_SUPABASE_KEY = "sb_publishable_9oIbAxOosiGIbaPtZl8lLw_k2fgTCrX";
@@ -264,7 +272,7 @@ function isStoreOpen() {
 
 function closedStoreNotice() {
   return isStoreOpen() ? "" :
-    "🌙 *A loja está fechada neste momento.* Nosso atendimento começa às *19h* e vai até *23h45*. Você pode deixar seu pedido antecipado por aqui; a equipe poderá conferi-lo e organizar a preparação para quando a loja abrir. 💜\n\n";
+    "🌙 *A MP Esquina do Açaí está fechada neste momento e não está atendendo agora.* Nosso horário de atendimento é das *19h às 23h45*. A Malú pode receber seu pedido antecipado por aqui, e a equipe poderá conferir e organizar tudo quando a loja abrir. 💜\n\n";
 }
 
 
