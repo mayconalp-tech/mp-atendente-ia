@@ -66,13 +66,13 @@ app.post("/webhook", async (req, res) => {
           if (!message.from) continue;
           let answer;
           if (message.type === "text" && message.text?.body) {
-            answer = generateMaluReply(message.text.body, message.from);
+            answer = await generateMaluReply(message.text.body, message.from);
           } else if (message.type === "interactive" && message.interactive?.button_reply?.id === "malu_confirm_order") {
-            answer = generateMaluReply("confirmar pedido", message.from);
+            answer = await generateMaluReply("confirmar pedido", message.from);
           } else if (message.type === "audio" && message.audio?.id) {
             try {
               const transcript = await transcribeWhatsAppAudio(message.audio.id, message.audio.mime_type);
-              answer = generateMaluReply(transcript, message.from);
+              answer = await generateMaluReply(transcript, message.from);
             } catch (audioError) {
               console.error("Falha ao processar áudio:", audioError.message);
               answer = audioError.message === "OPENAI_API_KEY ausente"
@@ -143,6 +143,81 @@ async function transcribeWhatsAppAudio(mediaId, mimeType = "audio/ogg") {
 
 const customerFlows = new Map();
 const DIGITAL_MENU_URL = "https://mayconalp-tech.github.io/mp-esquina-do-acai/";
+const MP_SUPABASE_URL = "https://lgsixztftreaxhydtnas.supabase.co";
+const MP_SUPABASE_KEY = "sb_publishable_9oIbAxOosiGIbaPtZl8lLw_k2fgTCrX";
+let deliverySettingsCache = null;
+let deliverySettingsCachedAt = 0;
+
+async function getDeliverySettings() {
+  if (deliverySettingsCache && Date.now() - deliverySettingsCachedAt < 60000) return deliverySettingsCache;
+  const response = await fetch(MP_SUPABASE_URL + "/rest/v1/store_settings?id=eq.1&select=data", {
+    headers: { apikey: MP_SUPABASE_KEY, Authorization: "Bearer " + MP_SUPABASE_KEY }
+  });
+  if (!response.ok) throw new Error("Não consegui acessar as configurações de entrega da loja.");
+  const rows = await response.json();
+  const settings = rows?.[0]?.data?.settings || {};
+  deliverySettingsCache = {
+    origin: settings.deliveryOrigin || "Travessa Capitão Aurélio de Araújo, 554, Iputinga, Recife, PE, Brasil",
+    band1: Number(settings.deliveryBand1 ?? 3),
+    band3: Number(settings.deliveryBand3 ?? 6),
+    band5: Number(settings.deliveryBand5 ?? 10),
+    extraKm: Number(settings.deliveryExtraKm ?? 1.5)
+  };
+  deliverySettingsCachedAt = Date.now();
+  return deliverySettingsCache;
+}
+
+async function geocodeAddress(address) {
+  const q = encodeURIComponent(address);
+  const urls = [
+    "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&q=" + q,
+    "https://photon.komoot.io/api/?limit=1&lang=pt&q=" + q
+  ];
+  for (let i = 0; i < urls.length; i++) {
+    try {
+      const response = await fetch(urls[i], { headers: { "Accept-Language": "pt-BR", "User-Agent": "MP-Malu-WhatsApp/1.0" } });
+      if (!response.ok) continue;
+      const data = await response.json();
+      if (i === 0 && data?.[0]) return [Number(data[0].lon), Number(data[0].lat)];
+      const coordinates = data?.features?.[0]?.geometry?.coordinates;
+      if (coordinates?.length === 2) return [Number(coordinates[0]), Number(coordinates[1])];
+    } catch (error) {
+      console.error("Falha ao localizar endereço:", error.message);
+    }
+  }
+  throw new Error("Não encontrei esse endereço. Envie rua, número, bairro e Recife-PE para calcular a entrega.");
+}
+
+async function drivingDistanceKm(originText, destinationText) {
+  const origin = await geocodeAddress(originText);
+  const destination = await geocodeAddress(destinationText);
+  const routes = [
+    "https://router.project-osrm.org/route/v1/driving/",
+    "https://routing.openstreetmap.de/routed-car/route/v1/driving/"
+  ];
+  for (const base of routes) {
+    try {
+      const response = await fetch(base + origin.join(",") + ";" + destination.join(",") + "?overview=false&alternatives=false");
+      if (!response.ok) continue;
+      const data = await response.json();
+      if (data.code === "Ok" && data.routes?.[0]?.distance > 0) return data.routes[0].distance / 1000;
+    } catch (error) {
+      console.error("Falha ao calcular rota:", error.message);
+    }
+  }
+  throw new Error("Não consegui calcular a rota de carro agora. Confira o endereço e tente novamente.");
+}
+
+function calculateDeliveryFee(km, settings) {
+  if (km <= 1) return settings.band1;
+  if (km <= 3) return settings.band3;
+  if (km <= 5) return settings.band5;
+  return settings.band5 + Math.ceil(km - 5) * settings.extraKm;
+}
+
+function moneyBRL(value) {
+  return Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
 
 function isStoreOpen() {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -195,13 +270,19 @@ function parseOrderText(message) {
 
 function finalOrderSummary(flow) {
   const size = flow.size || "Tamanho não informado";
-  const priceMatch = size.match(/R\$\s*(\d+)/);
-  const basePrice = priceMatch ? "R$ " + priceMatch[1] + ",00" : "A confirmar";
+  const priceMatch = size.match(/R\\$\\s*(\\d+)/);
+  const itemPrice = priceMatch ? Number(priceMatch[1]) : null;
+  const basePrice = itemPrice !== null ? moneyBRL(itemPrice) : "A confirmar";
+  const deliveryFee = flow.receiving === "Entrega" ? Number(flow.deliveryFee) : 0;
+  const total = itemPrice !== null ? moneyBRL(itemPrice + deliveryFee) : "A confirmar";
+  const deliveryText = flow.receiving === "Entrega"
+    ? moneyBRL(deliveryFee) + (flow.deliveryKm ? " (" + flow.deliveryKm.toFixed(2).replace(".", ",") + " km pela rota)" : "")
+    : "R$ 0,00 (retirada no balcão)";
   const lines = [
     "🍇 *---MP ESQUINA DO AÇAÍ---*",
     "",
     "*ITENS:*",
-    "1. 1x " + size.split(" — ")[0] + " ------ (" + (priceMatch ? "R$ " + priceMatch[1] + ",00 cada" : "valor a confirmar") + ")",
+    "1. 1x " + size.split(" — ")[0] + " ------ (" + (priceMatch ? moneyBRL(itemPrice) + " cada" : "valor a confirmar") + ")",
     "Sabores: " + (flow.flavors?.join(", ") || "Não informados"),
     "",
     "Acompanhamentos:",
@@ -216,10 +297,11 @@ function finalOrderSummary(flow) {
     "Adicionais: —",
     "",
     "*Valor dos itens:* " + basePrice,
-    "*Valor da entrega:* A confirmar pela equipe",
-    "*TOTAL:* A confirmar pela equipe",
+    "*Valor da entrega:* " + deliveryText,
+    "*TOTAL:* " + total,
     "*Pagamento:* " + (flow.payment || "Não informado"),
     "*Recebimento:* " + (flow.receiving || "Não informado"),
+    ...(flow.address ? ["*Endereço:* " + flow.address] : []),
     "*Observações:* —"
   ];
   return closedStoreNotice() + lines.join("\n");
@@ -236,7 +318,7 @@ function orderSummary(flow) {
     "😊";
 }
 
-function generateMaluReply(customerMessage, customerId = "default") {
+async function generateMaluReply(customerMessage, customerId = "default") {
   const text = customerMessage.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const flow = customerFlows.get(customerId);
   const number = text.replace(/[^\d]/g, "");
@@ -304,12 +386,38 @@ function generateMaluReply(customerMessage, customerId = "default") {
       return "Escolha como deseja receber:\n1️⃣ Retirada no balcão\n2️⃣ Entrega.";
     }
     flow.receiving = number === "1" ? "Retirada no balcão" : "Entrega";
+    if (number === "2") {
+      flow.step = "delivery_address";
+      customerFlows.set(customerId, flow);
+      return "📍 Para calcular a taxa certinha, envie seu endereço completo com rua, número, bairro e cidade. A distância será calculada pela rota de carro a partir da loja.";
+    }
+    flow.deliveryFee = 0;
+    flow.deliveryKm = 0;
     flow.step = "final_confirm";
     customerFlows.set(customerId, flow);
     return finalOrderSummary(flow) + "\n\n" +
       (isStoreOpen()
         ? "Se estiver tudo correto, toque no botão abaixo para confirmar seu pedido. 💜\n[[MALU_CONFIRM_BUTTON]]"
         : "Este é um pedido antecipado. A equipe vai conferir e organizar para preparar assim que a loja abrir às 19h. Se estiver tudo correto, toque no botão abaixo para confirmar. 💜\n[[MALU_CONFIRM_BUTTON]]");
+  }
+
+  if (flow?.step === "delivery_address") {
+    const address = customerMessage.trim();
+    if (address.length < 8) return "Pode enviar o endereço completo, com rua, número, bairro e cidade? Preciso desses dados para calcular a rota.";
+    try {
+      const settings = await getDeliverySettings();
+      const destination = /(recife|pernambuco|\\bpe\\b)/i.test(address) ? address : address + ", Recife, Pernambuco, Brasil";
+      const km = await drivingDistanceKm(settings.origin, destination);
+      flow.address = address;
+      flow.deliveryKm = km;
+      flow.deliveryFee = calculateDeliveryFee(km, settings);
+      flow.step = "final_confirm";
+      customerFlows.set(customerId, flow);
+      return finalOrderSummary(flow) + "\n\nConfira endereço, taxa e total. Se estiver tudo correto, toque no botão abaixo para confirmar seu pedido. 💜\n[[MALU_CONFIRM_BUTTON]]";
+    } catch (error) {
+      console.error("Erro no cálculo da entrega:", error.message);
+      return error.message + "\n\nEnvie o endereço novamente para eu tentar calcular.";
+    }
   }
 
   if (flow?.step === "final_confirm") {
