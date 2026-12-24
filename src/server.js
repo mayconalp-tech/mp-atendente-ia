@@ -175,11 +175,21 @@ async function refreshManualStoreStatus() {
   const response = await fetch(MP_SUPABASE_URL + "/rest/v1/store_settings?id=eq.1&select=data", {
     headers: { apikey: MP_SUPABASE_KEY, Authorization: "Bearer " + MP_SUPABASE_KEY }
   });
-  if (!response.ok) throw new Error("Falha ao consultar o status remoto da loja.");
-  const rows = await response.json();
+  const responseText = await response.text();
+  if (!response.ok) {
+    console.error("Erro HTTP ao consultar status da loja no Supabase:", response.status, responseText);
+    throw new Error("Supabase HTTP " + response.status + ": " + responseText.slice(0, 500));
+  }
+  let rows;
+  try {
+    rows = JSON.parse(responseText);
+  } catch {
+    throw new Error("O Supabase respondeu com conteúdo inválido ao consultar o status da loja.");
+  }
   const settings = rows?.[0]?.data?.settings;
   if (!settings || typeof settings.storeOpen !== "boolean") {
-    throw new Error("Status da loja ainda não foi configurado no painel.");
+    console.error("Status da loja ausente ou inválido no Supabase. Estrutura recebida:", JSON.stringify(rows).slice(0, 1000));
+    throw new Error("Status da loja não encontrado em store_settings.id=1, no campo data.settings.storeOpen.");
   }
   manualStoreOpen = settings.storeOpen;
   return manualStoreOpen;
