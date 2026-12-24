@@ -161,7 +161,8 @@ async function getDeliverySettings() {
     band1: Number(settings.deliveryBand1 ?? 3),
     band3: Number(settings.deliveryBand3 ?? 6),
     band5: Number(settings.deliveryBand5 ?? 10),
-    extraKm: Number(settings.deliveryExtraKm ?? 1.5)
+    extraKm: Number(settings.deliveryExtraKm ?? 1.5),
+    pixKey: String(settings.pix || "").trim()
   };
   deliverySettingsCachedAt = Date.now();
   return deliverySettingsCache;
@@ -409,7 +410,19 @@ async function generateMaluReply(customerMessage, customerId = "default") {
       flow.payment = number === "1" ? "Pix" : number === "2" ? "Dinheiro" : "Cartão";
       flow.step = "delivery";
       customerFlows.set(customerId, flow);
-      return "Como deseja receber?\n1️⃣ Retirada no balcão\n2️⃣ Entrega\n\nResponda 1 ou 2.";
+      let pixMessage = "";
+      if (flow.payment === "Pix") {
+        try {
+          const settings = await getDeliverySettings();
+          pixMessage = settings.pixKey
+            ? "CHAVE PIX DA LOJA: " + settings.pixKey + "\\nFaça o pagamento depois de conferir o total final. A equipe confirmará o recebimento na conta.\\n\\n"
+            : "A chave Pix da loja ainda não está cadastrada nas configurações. Confirme a chave com a equipe antes de pagar.\\n\\n";
+        } catch (error) {
+          console.error("Não foi possível carregar a chave Pix:", error.message);
+          pixMessage = "Não consegui carregar a chave Pix agora. Confirme a chave com a equipe antes de pagar.\\n\\n";
+        }
+      }
+      return pixMessage + "Como deseja receber?\\n1️⃣ Retirada no balcão\\n2️⃣ Entrega\\n\\nResponda 1 ou 2.";
     }
     return "Escolha uma opção de pagamento:\n1️⃣ Pix\n2️⃣ Dinheiro\n3️⃣ Cartão.";
   }
@@ -455,7 +468,12 @@ async function generateMaluReply(customerMessage, customerId = "default") {
   if (flow?.step === "final_confirm") {
     if (text === "confirmar pedido") {
       customerFlows.delete(customerId);
-      return "PEDIDO CONFIRMADO!\n\n" + printerOrderSummary(flow, customerId) + "\n\nObrigado por pedir na MP Esquina do Açaí! A equipe fará a conferência final de disponibilidade e entrega.";
+      const receipt = printerOrderSummary(flow, customerId);
+      const printLink = "mpimpressao://print?text=" + encodeURIComponent(receipt);
+      const closedMessage = isStoreOpen()
+        ? "A equipe fará a conferência final do pedido."
+        : "Este é um PEDIDO ANTECIPADO. Ele ficará registrado para a equipe conferir e organizar a preparação quando a loja abrir, às 19h.";
+      return "PEDIDO CONFIRMADO!\\n\\n" + receipt + "\\n\\n" + closedMessage + "\\n\\nPARA IMPRIMIR: toque neste link no celular com o MP Impressão instalado:\\n" + printLink + "\\n\\nObrigado por pedir na MP Esquina do Açaí! 💜";
     }
 
     // Permite mudar de entrega para retirada antes de confirmar.
