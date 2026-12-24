@@ -557,9 +557,9 @@ async function generateMaluReply(customerMessage, customerId = "default") {
       flow.extras = [...new Set([...(flow.extras || []), ...additions.extras])];
       flow.sauces = [...new Set([...(flow.sauces || []), ...additions.sauces])];
       customerFlows.set(customerId, flow);
-      return "Prontinho! 💜 Atualizei seu pedido e mantive os itens anteriores.\\n\\n" +
+      return "Prontinho! 💜 Atualizei seu pedido e mantive os itens anteriores.\n\n" +
         finalOrderSummary(flow) +
-        "\\n\\nSe estiver tudo certo, toque em *Confirmar pedido*. Se faltar algo, escreva aqui ou toque em *Editar pedido*. 💜\\n[[MALU_CONFIRM_BUTTON]]";
+        "\n\nSe estiver tudo certo, toque em *Confirmar pedido*. Se faltar algo, escreva aqui ou toque em *Editar pedido*. 💜\n[[MALU_CONFIRM_BUTTON]]";
     }
 
     // Permite mudar de entrega para retirada antes de confirmar.
