@@ -62,8 +62,30 @@ app.post("/webhook", async (req, res) => {
     for (const entry of entries) {
       for (const change of entry.changes || []) {
         const value = change.value || {};
+
+        // Mensagens enviadas manualmente pelo WhatsApp Business chegam como echoes.
+        // A primeira resposta humana assume a conversa e pausa a Malú para esse cliente.
+        if (change.field === "smb_message_echoes") {
+          for (const echo of value.message_echoes || []) {
+            const customerId = echo.to || echo.to_user_id;
+            if (!customerId) continue;
+            const manualText = String(echo.text?.body || "").trim().toLowerCase();
+            if (["malu voltar", "malu liberar", "voltar malu"].includes(manualText)) {
+              humanTakeover.delete(customerId);
+              console.log("Atendimento automático liberado para um contato.");
+            } else {
+              humanTakeover.add(customerId);
+              console.log("Atendimento assumido pela equipe; Malú pausada para um contato.");
+            }
+          }
+        }
+
         for (const message of value.messages || []) {
           if (!message.from) continue;
+          if (humanTakeover.has(message.from)) {
+            console.log("Mensagem recebida durante atendimento humano; resposta automática pausada.");
+            continue;
+          }
           let answer;
           try {
             await refreshManualStoreStatus();
@@ -166,6 +188,7 @@ async function transcribeWhatsAppAudio(mediaId, mimeType = "audio/ogg") {
 
 const customerFlows = new Map();
 const closedNoticeSent = new Set();
+const humanTakeover = new Set();
 let manualStoreOpen = true;
 const DIGITAL_MENU_URL = "https://mayconalp-tech.github.io/mp-esquina-do-acai/";
 const MP_SUPABASE_URL = "https://lgsixztftreaxhydtnas.supabase.co";
